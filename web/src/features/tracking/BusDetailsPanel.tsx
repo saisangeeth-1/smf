@@ -1,4 +1,5 @@
-import { Bus, Crosshair, Navigation, X } from 'lucide-react'
+import { Bus, Check, Copy, Crosshair, Navigation, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import type { TelemetryReading } from '../../types/telemetry'
@@ -17,6 +18,32 @@ interface BusDetailsPanelProps {
   onClearSelection: () => void
 }
 
+async function copyTextWithFallback(text: string): Promise<boolean> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      // Fall through to execCommand fallback
+    }
+  }
+
+  try {
+    const textarea = document.createElement('textarea')
+    textarea.value = text
+    textarea.setAttribute('readonly', '')
+    textarea.style.position = 'fixed'
+    textarea.style.opacity = '0'
+    document.body.appendChild(textarea)
+    textarea.select()
+    const ok = document.execCommand('copy')
+    document.body.removeChild(textarea)
+    return ok
+  } catch {
+    return false
+  }
+}
+
 export function BusDetailsPanel({
   reading,
   routeName,
@@ -27,6 +54,16 @@ export function BusDetailsPanel({
   onToggleFollow,
   onClearSelection,
 }: BusDetailsPanelProps) {
+  const [copiedBusId, setCopiedBusId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!copiedBusId) {
+      return
+    }
+    const id = setTimeout(() => setCopiedBusId(null), 1500)
+    return () => clearTimeout(id)
+  }, [copiedBusId])
+
   if (!reading) {
     return (
       <Card className="flex h-full flex-col items-center justify-center p-6 text-center">
@@ -43,6 +80,15 @@ export function BusDetailsPanel({
   }
 
   const status = computeBusStatus(reading, nowMs, serverOffsetMs)
+  const coordsText = `${reading.latitude.toFixed(6)}, ${reading.longitude.toFixed(6)}`
+  const copied = copiedBusId === reading.bus_id
+
+  const handleCopyCoords = async () => {
+    const ok = await copyTextWithFallback(coordsText)
+    if (ok) {
+      setCopiedBusId(reading.bus_id)
+    }
+  }
 
   return (
     <Card className="flex h-full flex-col justify-between p-4">
@@ -96,6 +142,33 @@ export function BusDetailsPanel({
             </dd>
           </div>
 
+          <div className="flex items-center justify-between gap-2">
+            <dt className="text-slate-500">Coordinates</dt>
+            <dd className="flex items-center gap-1.5">
+              <span className="text-xs font-medium tabular-nums text-brand-text">
+                {coordsText}
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleCopyCoords()}
+                aria-label="Copy coordinates"
+                className="inline-flex items-center gap-1 rounded border border-slate-200 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-brand-text"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+                    <span className="text-emerald-700">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3 w-3" aria-hidden="true" />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+            </dd>
+          </div>
+
           <div className="flex items-center justify-between">
             <dt className="text-slate-500">GPS validity</dt>
             <dd
@@ -111,7 +184,7 @@ export function BusDetailsPanel({
             <dt className="text-slate-500">Fix time</dt>
             <dd className="text-right font-medium tabular-nums text-brand-text">
               {formatTime(reading.fix_time)}{' '}
-              <span className="text-xs font-normal text-slate-500">
+              <span className="text-xs font-normal tabular-nums text-slate-500">
                 ({formatRelativeAge(reading.fix_time, nowMs, serverOffsetMs)})
               </span>
             </dd>
@@ -121,7 +194,7 @@ export function BusDetailsPanel({
             <dt className="text-slate-500">Last contact</dt>
             <dd className="text-right font-medium tabular-nums text-brand-text">
               {formatTime(reading.received_at)}{' '}
-              <span className="text-xs font-normal text-slate-500">
+              <span className="text-xs font-normal tabular-nums text-slate-500">
                 ({formatRelativeAge(reading.received_at, nowMs, serverOffsetMs)})
               </span>
             </dd>

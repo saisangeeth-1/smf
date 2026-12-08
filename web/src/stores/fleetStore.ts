@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { ConnectionStatus, FleetRoute } from '../services/FleetDataSource'
 import type { TelemetryReading } from '../types/telemetry'
+import type { BusStatus } from '../utils/status'
 import { evaluateIngest, type IngestCounters } from './ingestRules'
 
 export const MAX_TRAIL_POINTS = 30
@@ -25,6 +26,7 @@ interface FleetState {
   serverOffsetMs: number
   selectedBusId: string | null
   followBus: boolean
+  statusFilter: BusStatus | null
   ingestReading: (raw: unknown) => void
   setBusRoutes: (routes: Record<string, string>) => void
   setBusRouteIds: (routeIds: Record<string, string>) => void
@@ -32,6 +34,7 @@ interface FleetState {
   setConnectionStatus: (status: ConnectionStatus) => void
   selectBus: (busId: string | null) => void
   setFollowBus: (follow: boolean) => void
+  setStatusFilter: (filter: BusStatus | null) => void
   clearTrail: (busId: string) => void
   clear: () => void
 }
@@ -47,6 +50,7 @@ export const useFleetStore = create<FleetState>((set) => ({
   serverOffsetMs: 0,
   selectedBusId: null,
   followBus: false,
+  statusFilter: null,
 
   ingestReading: (raw: unknown) => {
     const existing =
@@ -125,6 +129,8 @@ export const useFleetStore = create<FleetState>((set) => ({
 
   setFollowBus: (followBus) => set({ followBus }),
 
+  setStatusFilter: (statusFilter) => set({ statusFilter }),
+
   clearTrail: (busId) =>
     set((state) => {
       if (!(busId in state.trails)) {
@@ -142,5 +148,6 @@ export const useFleetStore = create<FleetState>((set) => ({
       counters: { ...INITIAL_COUNTERS },
       selectedBusId: null,
       followBus: false,
+      statusFilter: null,
     }),
 }))

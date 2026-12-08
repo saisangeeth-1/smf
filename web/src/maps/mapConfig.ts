@@ -20,6 +20,7 @@ export const TRAIL_LAYER_ID = 'fleet-selected-trail-layer'
 
 export const BUS_SOURCE_ID = 'fleet-buses'
 export const BUS_LAYER_ID = 'fleet-buses-layer'
+export const BUS_LABEL_LAYER_ID = 'fleet-buses-label-layer'
 
 export const DEFAULT_ROUTE_COLOUR = '#095644'
 

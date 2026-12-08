@@ -39,6 +39,14 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] Bus list and details still work if map tiles fail
 - [x] Smooth marker movement between updates (visual only)
 
+### M3.5 — Quick wins
+- [x] Follow mode turns off on manual map drag, zoom, or rotate
+- [x] Tabular numbers (`tabular-nums`) on numeric telemetry, ages, and counts
+- [x] Clickable summary card filter pills filtering list and map
+- [x] "Fit all buses" button on the map
+- [x] Copy coordinates (`lat, lon`) button in details panel
+- [x] Zoom-aware `bus_id` labels with style font and collision hiding
+
 ### M4 — Live backend integration
 - [ ] REST client: `/api/positions/latest`, `/api/buses`
 - [ ] WebSocket client with backoff reconnect and snapshot reload

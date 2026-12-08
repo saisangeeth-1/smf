@@ -21,8 +21,10 @@ export function App() {
   const serverOffsetMs = useFleetStore((state) => state.serverOffsetMs)
   const selectedBusId = useFleetStore((state) => state.selectedBusId)
   const followBus = useFleetStore((state) => state.followBus)
+  const statusFilter = useFleetStore((state) => state.statusFilter)
   const selectBus = useFleetStore((state) => state.selectBus)
   const setFollowBus = useFleetStore((state) => state.setFollowBus)
+  const setStatusFilter = useFleetStore((state) => state.setStatusFilter)
 
   useEffect(() => {
     const dataSource = createFleetDataSource()
@@ -88,7 +90,11 @@ export function App() {
       </header>
 
       <div className="flex flex-1 flex-col gap-3 p-3 sm:p-4 lg:min-h-0">
-        <SummaryCards counts={counts} />
+        <SummaryCards
+          counts={counts}
+          activeFilter={statusFilter}
+          onSelectFilter={setStatusFilter}
+        />
 
         <main className="grid grid-cols-1 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[280px_1fr_300px]">
           <div className="max-h-72 lg:h-full lg:max-h-none lg:min-h-0">
@@ -98,6 +104,7 @@ export function App() {
               busRouteIds={busRouteIds}
               routeColours={routeColours}
               selectedBusId={selectedBusId}
+              statusFilter={statusFilter}
               nowMs={nowMs}
               serverOffsetMs={serverOffsetMs}
               onSelectBus={selectBus}

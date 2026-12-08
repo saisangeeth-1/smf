@@ -4,7 +4,7 @@ import { Card } from '../../components/ui/Card'
 import { Input } from '../../components/ui/Input'
 import type { TelemetryReading } from '../../types/telemetry'
 import { formatRelativeAge } from '../../utils/format'
-import { computeBusStatus } from '../../utils/status'
+import { computeBusStatus, type BusStatus } from '../../utils/status'
 import { BusStatusBadge } from './BusStatusBadge'
 
 interface BusListProps {
@@ -13,6 +13,7 @@ interface BusListProps {
   busRouteIds: Record<string, string>
   routeColours: Record<string, string>
   selectedBusId: string | null
+  statusFilter: BusStatus | null
   nowMs: number
   serverOffsetMs: number
   onSelectBus: (busId: string) => void
@@ -24,6 +25,7 @@ export function BusList({
   busRouteIds,
   routeColours,
   selectedBusId,
+  statusFilter,
   nowMs,
   serverOffsetMs,
   onSelectBus,
@@ -36,6 +38,12 @@ export function BusList({
   )
 
   const filteredBuses = sortedBuses.filter((reading) => {
+    if (statusFilter !== null) {
+      const status = computeBusStatus(reading, nowMs, serverOffsetMs)
+      if (status !== statusFilter) {
+        return false
+      }
+    }
     if (!normalizedQuery) {
       return true
     }

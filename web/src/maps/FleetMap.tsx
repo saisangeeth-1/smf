@@ -1,9 +1,11 @@
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Maximize2 } from 'lucide-react'
 import {
+  LngLatBounds,
   Map,
   NavigationControl,
   setWorkerUrl,
   type ErrorEvent,
+  type FilterSpecification,
   type GeoJSONSource,
   type MapLayerMouseEvent,
 } from 'maplibre-gl'
@@ -11,7 +13,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useRef, useState } from 'react'
 import { useFleetStore } from '../stores/fleetStore'
-import type { BusStatus } from '../utils/status'
+import { computeBusStatus, type BusStatus } from '../utils/status'
 import {
   busesToGeoJson,
   createBusMarkerImage,
@@ -19,6 +21,7 @@ import {
   trailToGeoJson,
 } from './busGeoJson'
 import {
+  BUS_LABEL_LAYER_ID,
   BUS_LAYER_ID,
   BUS_SOURCE_ID,
   DEFAULT_MAP_VIEW,
@@ -43,6 +46,23 @@ interface FleetMapProps {
 
 const ALL_STATUSES: BusStatus[] = ['moving', 'stopped', 'stale', 'offline']
 
+function getStyleTextFont(map: Map): string[] | undefined {
+  const layers = map.getStyle().layers ?? []
+  for (const layer of layers) {
+    if (
+      layer.type === 'symbol' &&
+      layer.layout &&
+      'text-font' in layer.layout
+    ) {
+      const tf = layer.layout['text-font']
+      if (Array.isArray(tf) && tf.length > 0 && typeof tf[0] === 'string') {
+        return tf as string[]
+      }
+    }
+  }
+  return undefined
+}
+
 export function FleetMap({ nowMs }: FleetMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<Map | null>(null)
@@ -59,12 +79,20 @@ export function FleetMap({ nowMs }: FleetMapProps) {
   const serverOffsetMs = useFleetStore((state) => state.serverOffsetMs)
   const selectedBusId = useFleetStore((state) => state.selectedBusId)
   const followBus = useFleetStore((state) => state.followBus)
+  const statusFilter = useFleetStore((state) => state.statusFilter)
 
   const selectedRouteId = selectedBusId
     ? (busRouteIds[selectedBusId] ?? null)
     : null
   const selectedRouteColour =
     routes.find((r) => r.id === selectedRouteId)?.colour ?? DEFAULT_ROUTE_COLOUR
+
+  const visibleBuses = Object.values(buses).filter((reading) => {
+    if (statusFilter === null) {
+      return true
+    }
+    return computeBusStatus(reading, nowMs, serverOffsetMs) === statusFilter
+  })
 
   // Initialise MapLibre ONCE
   useEffect(() => {
@@ -185,11 +213,17 @@ export function FleetMap({ nowMs }: FleetMapProps) {
         })
       }
 
+      const initialFilter: FilterSpecification | null =
+        initialState.statusFilter
+          ? ['==', ['get', 'status'], initialState.statusFilter]
+          : null
+
       if (!map.getLayer(BUS_LAYER_ID)) {
         map.addLayer({
           id: BUS_LAYER_ID,
           type: 'symbol',
           source: BUS_SOURCE_ID,
+          ...(initialFilter ? { filter: initialFilter } : {}),
           layout: {
             'icon-image': [
               'match',
@@ -213,8 +247,47 @@ export function FleetMap({ nowMs }: FleetMapProps) {
         })
       }
 
+      // 4. Bus ID labels (visible at zoom >= 13, or always for selected bus)
+      if (!map.getLayer(BUS_LABEL_LAYER_ID)) {
+        const styleFont = getStyleTextFont(map)
+        map.addLayer({
+          id: BUS_LABEL_LAYER_ID,
+          type: 'symbol',
+          source: BUS_SOURCE_ID,
+          ...(initialFilter ? { filter: initialFilter } : {}),
+          layout: {
+            'text-field': [
+              'step',
+              ['zoom'],
+              ['case', ['get', 'selected'], ['get', 'bus_id'], ''],
+              13,
+              ['get', 'bus_id'],
+            ],
+            ...(styleFont ? { 'text-font': styleFont } : {}),
+            'text-size': 11,
+            'text-offset': [0, 1.4],
+            'text-anchor': 'top',
+            'text-allow-overlap': false,
+            'text-ignore-placement': false,
+          },
+          paint: {
+            'text-color': '#14243B',
+            'text-halo-color': '#FFFFFF',
+            'text-halo-width': 1.5,
+          },
+        })
+      }
+
       isLoadedRef.current = true
     })
+
+    // Turn off follow mode whenever the user manually drags, zooms, or rotates
+    const handleUserCameraMove = (event: { originalEvent?: unknown }) => {
+      if (event.originalEvent && useFleetStore.getState().followBus) {
+        useFleetStore.getState().setFollowBus(false)
+      }
+    }
+    map.on('movestart', handleUserCameraMove)
 
     map.on('click', BUS_LAYER_ID, (event: MapLayerMouseEvent) => {
       const busId = event.features?.[0]?.properties?.bus_id
@@ -249,6 +322,24 @@ export function FleetMap({ nowMs }: FleetMapProps) {
   useEffect(() => {
     smootherRef.current.sync(buses, performance.now())
   }, [buses])
+
+  // Apply status filter to bus and label layers in place
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !isLoadedRef.current) {
+      return
+    }
+    const filterExpr: FilterSpecification | null = statusFilter
+      ? ['==', ['get', 'status'], statusFilter]
+      : null
+
+    if (map.getLayer(BUS_LAYER_ID)) {
+      map.setFilter(BUS_LAYER_ID, filterExpr)
+    }
+    if (map.getLayer(BUS_LABEL_LAYER_ID)) {
+      map.setFilter(BUS_LABEL_LAYER_ID, filterExpr)
+    }
+  }, [statusFilter])
 
   // Update routes GeoJSON source in place
   useEffect(() => {
@@ -423,6 +514,34 @@ export function FleetMap({ nowMs }: FleetMapProps) {
     }
   }, [followBus, selectedBusId])
 
+  const handleFitAllBuses = () => {
+    const map = mapRef.current
+    if (!map || !isLoadedRef.current || visibleBuses.length === 0) {
+      return
+    }
+
+    if (useFleetStore.getState().followBus) {
+      useFleetStore.getState().setFollowBus(false)
+    }
+
+    const animNow = performance.now()
+    const bounds = new LngLatBounds()
+    for (const reading of visibleBuses) {
+      const pos = smootherRef.current.getDisplayPosition(
+        reading.bus_id,
+        reading,
+        animNow,
+      )
+      bounds.extend([pos.longitude, pos.latitude])
+    }
+
+    map.fitBounds(bounds, {
+      padding: 48,
+      maxZoom: 15,
+      duration: 500,
+    })
+  }
+
   return (
     <div className="relative h-full w-full">
       <div
@@ -430,6 +549,16 @@ export function FleetMap({ nowMs }: FleetMapProps) {
         className="h-full w-full"
         aria-label="Live fleet map"
       />
+      <button
+        type="button"
+        onClick={handleFitAllBuses}
+        disabled={visibleBuses.length === 0}
+        title="Fit all buses"
+        aria-label="Fit all buses"
+        className="absolute top-[108px] right-[10px] z-10 flex h-[29px] w-[29px] items-center justify-center rounded bg-white text-brand-text shadow-sm ring-1 ring-black/15 transition-colors hover:bg-slate-100 disabled:pointer-events-none disabled:opacity-40"
+      >
+        <Maximize2 className="h-4 w-4" aria-hidden="true" />
+      </button>
       {mapUnavailable && (
         <div
           role="status"
