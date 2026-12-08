@@ -1,12 +1,33 @@
+import { useEffect } from 'react'
+import { FleetMap } from './maps/FleetMap'
+import { createFleetDataSource } from './services/FleetDataSource'
+import { useFleetStore } from './stores/fleetStore'
+
 export function App() {
+  useEffect(() => {
+    const dataSource = createFleetDataSource()
+    const unsubscribe = dataSource.subscribe((reading) => {
+      useFleetStore.getState().ingestReading(reading)
+    })
+    dataSource.start()
+
+    return () => {
+      unsubscribe()
+      dataSource.stop()
+    }
+  }, [])
+
   return (
-    <main className="min-h-screen bg-brand-bg text-brand-text flex items-center justify-center p-6">
-      <div className="bg-brand-card rounded-xl shadow-sm border border-slate-200 px-8 py-6 text-center">
-        <h1 className="text-2xl font-semibold text-brand-primary">
+    <div className="flex h-screen flex-col bg-brand-bg text-brand-text">
+      <header className="flex items-center border-b border-slate-200 bg-brand-card px-5 py-3">
+        <h1 className="text-lg font-semibold text-brand-primary">
           SJIT Smart Fleet
         </h1>
-      </div>
-    </main>
+      </header>
+      <main className="flex-1">
+        <FleetMap />
+      </main>
+    </div>
   )
 }
 

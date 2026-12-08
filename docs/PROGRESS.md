@@ -11,11 +11,11 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] ESLint, `typecheck`, `test` scripts working
 
 ### M1 — Map and mock data
-- [ ] Zod telemetry schema and types (`src/types/telemetry.ts`)
-- [ ] `FleetDataSource` interface + mock implementation (10 buses on 1-2 demo routes)
-- [ ] Zustand `fleetStore` holds latest reading per bus
-- [ ] MapLibre map (OpenFreeMap) initialised once
-- [ ] Buses drawn from a GeoJSON source, rotated by heading, coloured by status
+- [x] Zod telemetry schema and types (`src/types/telemetry.ts`)
+- [x] `FleetDataSource` interface + mock implementation (10 buses on 1-2 demo routes)
+- [x] Zustand `fleetStore` holds latest reading per bus
+- [x] MapLibre map (OpenFreeMap) initialised once
+- [x] Buses drawn from a GeoJSON source, rotated by heading, coloured by status
 
 ### M2 — Fleet UI
 - [ ] `status.ts` with thresholds in one config + Vitest tests
