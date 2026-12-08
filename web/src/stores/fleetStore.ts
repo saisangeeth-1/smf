@@ -1,10 +1,18 @@
 import { create } from 'zustand'
 import type { ConnectionStatus, FleetRoute } from '../services/FleetDataSource'
-import { telemetryReadingSchema, type TelemetryReading } from '../types/telemetry'
+import type { TelemetryReading } from '../types/telemetry'
+import { evaluateIngest, type IngestCounters } from './ingestRules'
 
 export const MAX_TRAIL_POINTS = 30
 
 export type TrailPoint = [number, number]
+
+const INITIAL_COUNTERS: IngestCounters = {
+  invalid: 0,
+  duplicate: 0,
+  outOfOrder: 0,
+  gpsInvalid: 0,
+}
 
 interface FleetState {
   buses: Record<string, TelemetryReading>
@@ -12,6 +20,7 @@ interface FleetState {
   busRouteIds: Record<string, string>
   routes: FleetRoute[]
   trails: Record<string, TrailPoint[]>
+  counters: IngestCounters
   connectionStatus: ConnectionStatus
   serverOffsetMs: number
   selectedBusId: string | null
@@ -33,54 +42,50 @@ export const useFleetStore = create<FleetState>((set) => ({
   busRouteIds: {},
   routes: [],
   trails: {},
+  counters: { ...INITIAL_COUNTERS },
   connectionStatus: 'mock',
   serverOffsetMs: 0,
   selectedBusId: null,
   followBus: false,
 
   ingestReading: (raw: unknown) => {
-    const parsed = telemetryReadingSchema.safeParse(raw)
-    if (!parsed.success) {
-      console.warn('Dropped invalid telemetry reading:', parsed.error.issues)
+    const existing =
+      typeof raw === 'object' &&
+      raw !== null &&
+      'bus_id' in raw &&
+      typeof (raw as { bus_id: unknown }).bus_id === 'string'
+        ? useFleetStore.getState().buses[(raw as { bus_id: string }).bus_id]
+        : undefined
+
+    const decision = evaluateIngest(raw, existing)
+
+    if (decision.status === 'rejected') {
+      if (decision.reason === 'invalid') {
+        console.warn('Dropped invalid telemetry reading:', decision.issues)
+      }
+      set((state) => ({
+        counters: {
+          ...state.counters,
+          [decision.reason]: state.counters[decision.reason] + 1,
+        },
+      }))
       return
     }
 
-    const reading = parsed.data
+    const { reading, addToTrail, gpsInvalid } = decision
+
     set((state) => {
-      const existing = state.buses[reading.bus_id]
+      const nextCounters = gpsInvalid
+        ? { ...state.counters, gpsInvalid: state.counters.gpsInvalid + 1 }
+        : state.counters
 
-      // Duplicate: same device_id + sequence already applied -> ignore
-      if (
-        existing &&
-        existing.device_id === reading.device_id &&
-        existing.sequence === reading.sequence
-      ) {
-        return state
-      }
-
-      // Out of order: older fix_time than stored reading -> ignore
-      if (
-        existing &&
-        Date.parse(reading.fix_time) < Date.parse(existing.fix_time)
-      ) {
-        return state
-      }
-
-      // Invalid GPS: update status/timestamps without moving coordinates or trail
-      if (!reading.gps_valid) {
-        const nextReading: TelemetryReading = existing
-          ? {
-              ...reading,
-              latitude: existing.latitude,
-              longitude: existing.longitude,
-            }
-          : reading
-
+      if (!addToTrail) {
         return {
           buses: {
             ...state.buses,
-            [reading.bus_id]: nextReading,
+            [reading.bus_id]: reading,
           },
+          counters: nextCounters,
         }
       }
 
@@ -103,6 +108,7 @@ export const useFleetStore = create<FleetState>((set) => ({
           ...state.trails,
           [reading.bus_id]: cappedTrail,
         },
+        counters: nextCounters,
       }
     })
   },
@@ -133,6 +139,7 @@ export const useFleetStore = create<FleetState>((set) => ({
     set({
       buses: {},
       trails: {},
+      counters: { ...INITIAL_COUNTERS },
       selectedBusId: null,
       followBus: false,
     }),

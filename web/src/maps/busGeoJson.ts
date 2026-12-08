@@ -4,6 +4,7 @@ import type { TrailPoint } from '../stores/fleetStore'
 import type { TelemetryReading } from '../types/telemetry'
 import { computeBusStatus, type BusStatus } from '../utils/status'
 import { darkenHex, DEFAULT_ROUTE_COLOUR } from './mapConfig'
+import type { DisplayPosition } from './markerSmoother'
 
 export interface BusFeatureProperties {
   bus_id: string
@@ -28,23 +29,34 @@ export function busesToGeoJson(
   localNowMs: number,
   serverOffsetMs: number,
   selectedBusId: string | null,
+  getPosition?: (busId: string, reading: TelemetryReading) => DisplayPosition,
 ): FeatureCollection<Point, BusFeatureProperties> {
   const features: Feature<Point, BusFeatureProperties>[] = Object.values(
     buses,
-  ).map((reading) => ({
-    type: 'Feature',
-    geometry: {
-      type: 'Point',
-      coordinates: [reading.longitude, reading.latitude],
-    },
-    properties: {
-      bus_id: reading.bus_id,
-      heading_deg: reading.heading_deg,
-      speed_kmh: reading.speed_kmh,
-      status: computeBusStatus(reading, localNowMs, serverOffsetMs),
-      selected: reading.bus_id === selectedBusId,
-    },
-  }))
+  ).map((reading) => {
+    const pos = getPosition
+      ? getPosition(reading.bus_id, reading)
+      : {
+          latitude: reading.latitude,
+          longitude: reading.longitude,
+          heading_deg: reading.heading_deg,
+        }
+
+    return {
+      type: 'Feature',
+      geometry: {
+        type: 'Point',
+        coordinates: [pos.longitude, pos.latitude],
+      },
+      properties: {
+        bus_id: reading.bus_id,
+        heading_deg: pos.heading_deg,
+        speed_kmh: reading.speed_kmh,
+        status: computeBusStatus(reading, localNowMs, serverOffsetMs),
+        selected: reading.bus_id === selectedBusId,
+      },
+    }
+  })
 
   return {
     type: 'FeatureCollection',

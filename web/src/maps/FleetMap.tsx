@@ -1,3 +1,4 @@
+import { AlertTriangle } from 'lucide-react'
 import {
   Map,
   NavigationControl,
@@ -32,6 +33,7 @@ import {
   TRAIL_SOURCE_ID,
 } from './mapConfig'
 import { MapLegend } from './MapLegend'
+import { FRAME_INTERVAL_MS, MarkerSmoother } from './markerSmoother'
 
 setWorkerUrl(workerUrl)
 
@@ -45,7 +47,10 @@ export function FleetMap({ nowMs }: FleetMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<Map | null>(null)
   const isLoadedRef = useRef(false)
+  const smootherRef = useRef(new MarkerSmoother())
+
   const [showRoutes, setShowRoutes] = useState(true)
+  const [mapUnavailable, setMapUnavailable] = useState(false)
 
   const buses = useFleetStore((state) => state.buses)
   const routes = useFleetStore((state) => state.routes)
@@ -68,17 +73,26 @@ export function FleetMap({ nowMs }: FleetMapProps) {
       return
     }
 
-    const map = new Map({
-      container,
-      style: MAP_STYLE_URL,
-      center: DEFAULT_MAP_VIEW.center,
-      zoom: DEFAULT_MAP_VIEW.zoom,
-    })
+    let map: Map
+    try {
+      map = new Map({
+        container,
+        style: MAP_STYLE_URL,
+        center: DEFAULT_MAP_VIEW.center,
+        zoom: DEFAULT_MAP_VIEW.zoom,
+      })
+    } catch (err) {
+      console.warn('Failed to initialise MapLibre:', err)
+      queueMicrotask(() => setMapUnavailable(true))
+      return
+    }
 
     map.addControl(new NavigationControl(), 'top-right')
     mapRef.current = map
 
     map.on('load', () => {
+      setMapUnavailable(false)
+
       for (const status of ALL_STATUSES) {
         const iconId = getBusIconId(status)
         if (!map.hasImage(iconId)) {
@@ -87,6 +101,7 @@ export function FleetMap({ nowMs }: FleetMapProps) {
       }
 
       const initialState = useFleetStore.getState()
+      smootherRef.current.sync(initialState.buses, performance.now())
 
       // 1. Planned routes source + layers (drawn UNDER trail and bus layers)
       if (!map.getSource(ROUTE_SOURCE_ID)) {
@@ -157,6 +172,7 @@ export function FleetMap({ nowMs }: FleetMapProps) {
 
       // 3. Bus markers source + layer
       if (!map.getSource(BUS_SOURCE_ID)) {
+        const animNow = performance.now()
         map.addSource(BUS_SOURCE_ID, {
           type: 'geojson',
           data: busesToGeoJson(
@@ -164,6 +180,7 @@ export function FleetMap({ nowMs }: FleetMapProps) {
             Date.now(),
             initialState.serverOffsetMs,
             initialState.selectedBusId,
+            (id, r) => smootherRef.current.getDisplayPosition(id, r, animNow),
           ),
         })
       }
@@ -216,6 +233,9 @@ export function FleetMap({ nowMs }: FleetMapProps) {
 
     map.on('error', (event: ErrorEvent) => {
       console.warn('MapLibre error:', event.error)
+      if (!isLoadedRef.current) {
+        setMapUnavailable(true)
+      }
     })
 
     return () => {
@@ -224,6 +244,11 @@ export function FleetMap({ nowMs }: FleetMapProps) {
       mapRef.current = null
     }
   }, [])
+
+  // Sync smoother targets whenever new telemetry readings arrive
+  useEffect(() => {
+    smootherRef.current.sync(buses, performance.now())
+  }, [buses])
 
   // Update routes GeoJSON source in place
   useEffect(() => {
@@ -301,7 +326,7 @@ export function FleetMap({ nowMs }: FleetMapProps) {
     }
   }, [selectedTrail, selectedRouteColour])
 
-  // Update bus GeoJSON source in place when buses, clock tick, or selection change
+  // Update bus GeoJSON immediately on 1s status ticks or selection changes
   useEffect(() => {
     const map = mapRef.current
     if (!map || !isLoadedRef.current) {
@@ -309,22 +334,94 @@ export function FleetMap({ nowMs }: FleetMapProps) {
     }
     const source = map.getSource(BUS_SOURCE_ID) as GeoJSONSource | undefined
     if (source) {
-      source.setData(busesToGeoJson(buses, nowMs, serverOffsetMs, selectedBusId))
+      const animNow = performance.now()
+      source.setData(
+        busesToGeoJson(buses, nowMs, serverOffsetMs, selectedBusId, (id, r) =>
+          smootherRef.current.getDisplayPosition(id, r, animNow),
+        ),
+      )
     }
   }, [buses, nowMs, serverOffsetMs, selectedBusId])
 
-  // Recentre map ONLY when Follow bus is enabled and a bus is selected
-  const followedBus = selectedBusId ? buses[selectedBusId] : undefined
+  // 15 fps animation loop for smooth visual movement + follow-bus tracking,
+  // paused automatically when the browser tab is hidden.
   useEffect(() => {
-    const map = mapRef.current
-    if (!map || !isLoadedRef.current || !followBus || !followedBus) {
-      return
+    let rafId: number | null = null
+    let lastFrameTime = 0
+
+    const renderFrame = (timestamp: number) => {
+      if (document.hidden) {
+        rafId = null
+        return
+      }
+
+      if (timestamp - lastFrameTime >= FRAME_INTERVAL_MS) {
+        lastFrameTime = timestamp
+        const map = mapRef.current
+        if (map && isLoadedRef.current) {
+          const state = useFleetStore.getState()
+          const source = map.getSource(BUS_SOURCE_ID) as
+            | GeoJSONSource
+            | undefined
+          if (source && smootherRef.current.isAnimating(timestamp)) {
+            source.setData(
+              busesToGeoJson(
+                state.buses,
+                Date.now(),
+                state.serverOffsetMs,
+                state.selectedBusId,
+                (id, r) =>
+                  smootherRef.current.getDisplayPosition(id, r, timestamp),
+              ),
+            )
+          }
+
+          if (state.followBus && state.selectedBusId) {
+            const followed = state.buses[state.selectedBusId]
+            if (followed) {
+              const displayPos = smootherRef.current.getDisplayPosition(
+                state.selectedBusId,
+                followed,
+                timestamp,
+              )
+              map.jumpTo({
+                center: [displayPos.longitude, displayPos.latitude],
+              })
+            }
+          }
+        }
+      }
+
+      rafId = requestAnimationFrame(renderFrame)
     }
-    map.easeTo({
-      center: [followedBus.longitude, followedBus.latitude],
-      duration: 500,
-    })
-  }, [followBus, followedBus])
+
+    const startLoop = () => {
+      if (rafId === null && !document.hidden) {
+        rafId = requestAnimationFrame(renderFrame)
+      }
+    }
+
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId)
+          rafId = null
+        }
+      } else {
+        startLoop()
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    startLoop()
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId)
+      }
+    }
+  }, [followBus, selectedBusId])
 
   return (
     <div className="relative h-full w-full">
@@ -333,6 +430,15 @@ export function FleetMap({ nowMs }: FleetMapProps) {
         className="h-full w-full"
         aria-label="Live fleet map"
       />
+      {mapUnavailable && (
+        <div
+          role="status"
+          className="pointer-events-none absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 shadow-sm"
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Map unavailable</span>
+        </div>
+      )}
       <MapLegend
         routes={routes}
         showRoutes={showRoutes}

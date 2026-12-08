@@ -33,11 +33,11 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] Map legend with route colours, status colours, and "Show routes" toggle
 
 ### M3 — Data correctness
-- [ ] Reject invalid coordinates/speeds/headings
-- [ ] Ignore duplicates and out-of-order readings (Vitest tests)
-- [ ] `gps_valid: false` does not move the marker
-- [ ] Bus list and details still work if map tiles fail
-- [ ] Smooth marker movement between updates (visual only)
+- [x] Reject invalid coordinates/speeds/headings
+- [x] Ignore duplicates and out-of-order readings (Vitest tests)
+- [x] `gps_valid: false` does not move the marker
+- [x] Bus list and details still work if map tiles fail
+- [x] Smooth marker movement between updates (visual only)
 
 ### M4 — Live backend integration
 - [ ] REST client: `/api/positions/latest`, `/api/buses`

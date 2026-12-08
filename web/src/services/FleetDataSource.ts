@@ -1,8 +1,7 @@
 import type { LineString } from 'geojson'
-import type { TelemetryReading } from '../types/telemetry'
 import { MockFleetDataSource } from './mockFleetDataSource'
 
-export type ReadingListener = (reading: TelemetryReading) => void
+export type ReadingListener = (reading: unknown) => void
 
 export type ConnectionStatus =
   | 'mock'
