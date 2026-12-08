@@ -47,6 +47,14 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] Copy coordinates (`lat, lon`) button in details panel
 - [x] Zoom-aware `bus_id` labels with style font and collision hiding
 
+### M3.6 — Demo controls
+- [x] Observable runtime mock settings (fleet size, faults, playback speed, network drop)
+- [x] Header "Mock feed" button opening "Demo controls" popover (mock mode only)
+- [x] Fleet size selector (10 / 30 / 60 / 120) syncing store, trails, and map
+- [x] Fault toggles, 20s network drop, 1x/2x/5x playback speed, and Reset
+- [x] Live stats inside popover (readings/sec, dropped counters, bus count)
+- [x] Vitest tests for bus scaling and reset + 120-bus responsiveness check
+
 ### M4 — Live backend integration
 - [ ] REST client: `/api/positions/latest`, `/api/buses`
 - [ ] WebSocket client with backoff reconnect and snapshot reload

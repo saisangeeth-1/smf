@@ -86,6 +86,12 @@ export class MarkerSmoother {
   private states = new Map<string, BusAnimState>()
 
   sync(buses: Record<string, TelemetryReading>, nowMs: number): void {
+    for (const busId of this.states.keys()) {
+      if (!(busId in buses)) {
+        this.states.delete(busId)
+      }
+    }
+
     for (const [busId, reading] of Object.entries(buses)) {
       const fixMs = Date.parse(reading.fix_time)
       const prev = this.states.get(busId)

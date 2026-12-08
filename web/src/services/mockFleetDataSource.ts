@@ -5,37 +5,23 @@ import {
   type Waypoint,
 } from './demoRoutes'
 import type {
+  FleetChangePayload,
   FleetDataSource,
   FleetRoute,
   ReadingListener,
 } from './FleetDataSource'
+import {
+  getMockSettings,
+  subscribeMockSettings,
+  updateMockSettings,
+  type MockSettings,
+  type PlaybackSpeed,
+} from './mockSettings'
 
-const TICK_INTERVAL_MS = 5000
+const BASE_TICK_INTERVAL_MS = 5000
 const BASE_SPEED_KMH = 38
 
-export interface MockFaultConfig {
-  busCount: number
-  duplicatePackets: boolean
-  outOfOrderPackets: boolean
-  invalidCoordinates: boolean
-  gpsInvalidPeriods: boolean
-  silentBus: boolean
-}
-
-/**
- * Single config object controlling mock fleet size and fault injection.
- * All faults are off by default.
- */
-export const MOCK_FAULT_CONFIG: MockFaultConfig = {
-  busCount: 10,
-  duplicatePackets: false,
-  outOfOrderPackets: false,
-  invalidCoordinates: false,
-  gpsInvalidPeriods: false,
-  silentBus: false,
-}
-
-interface SimulatedBus {
+export interface SimulatedBus {
   busId: string
   deviceId: string
   routeIndex: number
@@ -78,53 +64,84 @@ function interpolate(from: Waypoint, to: Waypoint, t: number): Waypoint {
   }
 }
 
-function createInitialBuses(busCount: number): SimulatedBus[] {
-  return Array.from({ length: busCount }, (_, idx) => {
-    const busNum = String(idx + 1).padStart(3, '0')
-    const routeIndex = idx % DEMO_ROUTES.length
-    const route = DEMO_ROUTES[routeIndex]
-    const waypoints = route.waypoints
-    const busOnRouteIdx = Math.floor(idx / DEMO_ROUTES.length)
-    const perRouteCount = Math.max(1, Math.ceil(busCount / DEMO_ROUTES.length))
-    const normalizedOffset = (busOnRouteIdx / perRouteCount) * waypoints.length
-    const segmentIndex = Math.floor(normalizedOffset) % waypoints.length
-    const segmentProgress = normalizedOffset - Math.floor(normalizedOffset)
-    const nextIndex = (segmentIndex + 1) % waypoints.length
-    const pos = interpolate(
-      waypoints[segmentIndex],
-      waypoints[nextIndex],
-      segmentProgress,
-    )
+function createSimulatedBus(idx: number, totalCount: number): SimulatedBus {
+  const busNum = String(idx + 1).padStart(3, '0')
+  const routeIndex = idx % DEMO_ROUTES.length
+  const route = DEMO_ROUTES[routeIndex]
+  const waypoints = route.waypoints
+  const busOnRouteIdx = Math.floor(idx / DEMO_ROUTES.length)
+  const perRouteCount = Math.max(1, Math.ceil(totalCount / DEMO_ROUTES.length))
+  const normalizedOffset = (busOnRouteIdx / perRouteCount) * waypoints.length
+  const segmentIndex = Math.floor(normalizedOffset) % waypoints.length
+  const segmentProgress = normalizedOffset - Math.floor(normalizedOffset)
+  const nextIndex = (segmentIndex + 1) % waypoints.length
+  const pos = interpolate(
+    waypoints[segmentIndex],
+    waypoints[nextIndex],
+    segmentProgress,
+  )
 
-    return {
-      busId: `BUS_${busNum}`,
-      deviceId: `DEV_${busNum}`,
-      routeIndex,
-      segmentIndex,
-      segmentProgress,
-      sequence: 1,
-      speedKmh: BASE_SPEED_KMH + ((idx % 5) - 2) * 3,
-      latitude: Number(pos.latitude.toFixed(6)),
-      longitude: Number(pos.longitude.toFixed(6)),
-      headingDeg: computeBearing(waypoints[segmentIndex], waypoints[nextIndex]),
-    }
-  })
+  return {
+    busId: `BUS_${busNum}`,
+    deviceId: `DEV_${busNum}`,
+    routeIndex,
+    segmentIndex,
+    segmentProgress,
+    sequence: 1,
+    speedKmh: BASE_SPEED_KMH + ((idx % 5) - 2) * 3,
+    latitude: Number(pos.latitude.toFixed(6)),
+    longitude: Number(pos.longitude.toFixed(6)),
+    headingDeg: computeBearing(waypoints[segmentIndex], waypoints[nextIndex]),
+  }
 }
 
 /**
- * Mock FleetDataSource that simulates `config.busCount` buses moving along
- * 2 Chennai demo routes, with optional fault injection.
+ * Pure helper to scale a simulated fleet up or down while preserving existing
+ * bus IDs (`BUS_001`...) and state.
+ */
+export function reconcileSimulatedBuses(
+  existing: SimulatedBus[],
+  targetCount: number,
+): { buses: SimulatedBus[]; added: SimulatedBus[]; removedIds: string[] } {
+  if (targetCount === existing.length) {
+    return { buses: existing, added: [], removedIds: [] }
+  }
+
+  if (targetCount < existing.length) {
+    const kept = existing.slice(0, targetCount)
+    const removedIds = existing.slice(targetCount).map((b) => b.busId)
+    return { buses: kept, added: [], removedIds }
+  }
+
+  const added: SimulatedBus[] = []
+  for (let idx = existing.length; idx < targetCount; idx += 1) {
+    added.push(createSimulatedBus(idx, targetCount))
+  }
+
+  return {
+    buses: [...existing, ...added],
+    added,
+    removedIds: [],
+  }
+}
+
+/**
+ * Mock FleetDataSource that reads runtime-changeable `mockSettings` on every
+ * tick and supports dynamic fleet scaling, fault injection, network drop, and
+ * playback speed multipliers without reloading.
  */
 export class MockFleetDataSource implements FleetDataSource {
   private listeners = new Set<ReadingListener>()
+  private fleetListeners = new Set<(payload: FleetChangePayload) => void>()
   private timerId: ReturnType<typeof setInterval> | null = null
-  private config: MockFaultConfig
+  private unsubscribeSettings: (() => void) | null = null
   private buses: SimulatedBus[]
+  private activeSpeed: PlaybackSpeed
   private tickCount = 0
 
-  constructor(config: MockFaultConfig = MOCK_FAULT_CONFIG) {
-    this.config = config
-    this.buses = createInitialBuses(config.busCount)
+  constructor(initialSettings: MockSettings = getMockSettings()) {
+    this.activeSpeed = initialSettings.playbackSpeed
+    this.buses = reconcileSimulatedBuses([], initialSettings.busCount).buses
   }
 
   start(): void {
@@ -132,12 +149,22 @@ export class MockFleetDataSource implements FleetDataSource {
       return
     }
 
-    this.emitAll()
-    this.timerId = setInterval(() => {
-      this.tickCount += 1
-      this.advanceBuses()
-      this.emitAll()
-    }, TICK_INTERVAL_MS)
+    const initial = getMockSettings()
+    this.activeSpeed = initial.playbackSpeed
+    this.syncFleetSize(initial.busCount, false)
+    this.emitBuses(this.buses, initial)
+    this.scheduleInterval(this.activeSpeed)
+
+    this.unsubscribeSettings = subscribeMockSettings((next) => {
+      const { added } = this.syncFleetSize(next.busCount, true)
+      if (added.length > 0 && !this.isNetworkDropped(next)) {
+        this.emitBuses(added, next)
+      }
+      if (next.playbackSpeed !== this.activeSpeed) {
+        this.activeSpeed = next.playbackSpeed
+        this.scheduleInterval(this.activeSpeed)
+      }
+    })
   }
 
   stop(): void {
@@ -145,12 +172,25 @@ export class MockFleetDataSource implements FleetDataSource {
       clearInterval(this.timerId)
       this.timerId = null
     }
+    if (this.unsubscribeSettings) {
+      this.unsubscribeSettings()
+      this.unsubscribeSettings = null
+    }
   }
 
   subscribe(listener: ReadingListener): () => void {
     this.listeners.add(listener)
     return () => {
       this.listeners.delete(listener)
+    }
+  }
+
+  onFleetChange(
+    listener: (payload: FleetChangePayload) => void,
+  ): () => void {
+    this.fleetListeners.add(listener)
+    return () => {
+      this.fleetListeners.delete(listener)
     }
   }
 
@@ -177,6 +217,61 @@ export class MockFleetDataSource implements FleetDataSource {
       colour: route.colour,
       geometry: demoRouteToLineString(route),
     }))
+  }
+
+  private scheduleInterval(speed: PlaybackSpeed): void {
+    if (this.timerId !== null) {
+      clearInterval(this.timerId)
+    }
+    const intervalMs = Math.max(250, Math.round(BASE_TICK_INTERVAL_MS / speed))
+    this.timerId = setInterval(() => {
+      this.onTick()
+    }, intervalMs)
+  }
+
+  private syncFleetSize(
+    targetCount: number,
+    notify: boolean,
+  ): { added: SimulatedBus[]; removedIds: string[] } {
+    const result = reconcileSimulatedBuses(this.buses, targetCount)
+    this.buses = result.buses
+    if (notify && (result.added.length > 0 || result.removedIds.length > 0)) {
+      const payload: FleetChangePayload = {
+        busIds: this.buses.map((b) => b.busId),
+        busRoutes: this.getBusRoutes(),
+        busRouteIds: this.getBusRouteIds(),
+      }
+      for (const listener of this.fleetListeners) {
+        listener(payload)
+      }
+    }
+    return { added: result.added, removedIds: result.removedIds }
+  }
+
+  private isNetworkDropped(settings: MockSettings): boolean {
+    if (settings.networkDropUntilMs === null) {
+      return false
+    }
+    if (Date.now() < settings.networkDropUntilMs) {
+      return true
+    }
+    updateMockSettings({ networkDropUntilMs: null })
+    return false
+  }
+
+  private onTick(): void {
+    const settings = getMockSettings()
+    if (settings.busCount !== this.buses.length) {
+      this.syncFleetSize(settings.busCount, true)
+    }
+
+    if (this.isNetworkDropped(settings)) {
+      return
+    }
+
+    this.tickCount += 1
+    this.advanceBuses()
+    this.emitBuses(this.buses, settings)
   }
 
   private advanceBuses(): void {
@@ -217,16 +312,16 @@ export class MockFleetDataSource implements FleetDataSource {
     }
   }
 
-  private emitAll(): void {
+  private emitBuses(targetBuses: SimulatedBus[], settings: MockSettings): void {
     const nowMs = Date.now()
     const nowIso = new Date(nowMs).toISOString()
 
-    for (let idx = 0; idx < this.buses.length; idx += 1) {
-      const bus = this.buses[idx]
+    for (const bus of targetBuses) {
+      const idx = Number(bus.busId.replace('BUS_', '')) - 1
 
       // Fault: bus 5 goes silent for ticks 2..15 (turns stale then offline)
       if (
-        this.config.silentBus &&
+        settings.silentBus &&
         idx === 4 &&
         this.tickCount >= 2 &&
         this.tickCount <= 15
@@ -235,7 +330,7 @@ export class MockFleetDataSource implements FleetDataSource {
       }
 
       const gpsInvalidPeriod =
-        this.config.gpsInvalidPeriods &&
+        settings.gpsInvalidPeriods &&
         idx === 3 &&
         this.tickCount % 8 >= 3 &&
         this.tickCount % 8 <= 5
@@ -264,7 +359,7 @@ export class MockFleetDataSource implements FleetDataSource {
 
       // Fault: duplicate packet on bus 1 every 3rd tick
       if (
-        this.config.duplicatePackets &&
+        settings.duplicatePackets &&
         idx === 0 &&
         this.tickCount > 0 &&
         this.tickCount % 3 === 0 &&
@@ -275,7 +370,7 @@ export class MockFleetDataSource implements FleetDataSource {
 
       // Fault: out-of-order packet on bus 2 every 4th tick (older fix_time)
       if (
-        this.config.outOfOrderPackets &&
+        settings.outOfOrderPackets &&
         idx === 1 &&
         this.tickCount > 0 &&
         this.tickCount % 4 === 0
@@ -289,7 +384,7 @@ export class MockFleetDataSource implements FleetDataSource {
 
       // Fault: invalid coordinates on bus 3 every 5th tick
       if (
-        this.config.invalidCoordinates &&
+        settings.invalidCoordinates &&
         idx === 2 &&
         this.tickCount > 0 &&
         this.tickCount % 5 === 0

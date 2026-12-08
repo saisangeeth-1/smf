@@ -1,0 +1,266 @@
+import { RotateCcw, WifiOff } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import {
+  getMockSettings,
+  resetMockSettings,
+  subscribeMockSettings,
+  triggerNetworkDrop,
+  updateMockSettings,
+  type FleetSizeOption,
+  type MockSettings,
+  type PlaybackSpeed,
+} from '../services/mockSettings'
+import { useFleetStore } from '../stores/fleetStore'
+import { Button } from './ui/Button'
+
+interface DemoControlsPopoverProps {
+  onClose: () => void
+  anchorRef: React.RefObject<HTMLButtonElement | null>
+}
+
+const FLEET_SIZES: FleetSizeOption[] = [10, 30, 60, 120]
+const PLAYBACK_SPEEDS: PlaybackSpeed[] = [1, 2, 5]
+
+const FAULT_TOGGLES: Array<{
+  key: keyof Pick<
+    MockSettings,
+    | 'duplicatePackets'
+    | 'outOfOrderPackets'
+    | 'invalidCoordinates'
+    | 'gpsInvalidPeriods'
+    | 'silentBus'
+  >
+  label: string
+}> = [
+  { key: 'duplicatePackets', label: 'Duplicate packets' },
+  { key: 'outOfOrderPackets', label: 'Delayed out-of-order packets' },
+  { key: 'invalidCoordinates', label: 'Invalid coordinates' },
+  { key: 'gpsInvalidPeriods', label: 'GPS invalid periods' },
+  { key: 'silentBus', label: 'Silent bus' },
+]
+
+export function DemoControlsPopover({
+  onClose,
+  anchorRef,
+}: DemoControlsPopoverProps) {
+  const popoverRef = useRef<HTMLDivElement | null>(null)
+  const [settings, setSettings] = useState<MockSettings>(() => getMockSettings())
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  const [readingsPerSec, setReadingsPerSec] = useState(0)
+
+  const counters = useFleetStore((state) => state.counters)
+  const busCount = useFleetStore((state) => Object.keys(state.buses).length)
+  const prevAcceptedRef = useRef(useFleetStore.getState().counters.accepted)
+
+  useEffect(() => {
+    return subscribeMockSettings((next) => setSettings(next))
+  }, [])
+
+  // Update readings/sec and network-drop countdown every 1 second while open
+  useEffect(() => {
+    const id = setInterval(() => {
+      const currentAccepted = useFleetStore.getState().counters.accepted
+      const delta = Math.max(0, currentAccepted - prevAcceptedRef.current)
+      prevAcceptedRef.current = currentAccepted
+      setReadingsPerSec(delta)
+      setNowMs(Date.now())
+    }, 1000)
+    return () => clearInterval(id)
+  }, [])
+
+  // Close on outside click and Escape
+  useEffect(() => {
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null
+      if (
+        popoverRef.current &&
+        target &&
+        !popoverRef.current.contains(target) &&
+        anchorRef.current &&
+        !anchorRef.current.contains(target)
+      ) {
+        onClose()
+      }
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose()
+        anchorRef.current?.focus()
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [onClose, anchorRef])
+
+  const dropRemainingSec =
+    settings.networkDropUntilMs !== null
+      ? Math.max(0, Math.ceil((settings.networkDropUntilMs - nowMs) / 1000))
+      : 0
+  const isNetworkDropped = dropRemainingSec > 0
+
+  return (
+    <div
+      ref={popoverRef}
+      role="dialog"
+      aria-label="Demo controls"
+      className="absolute top-full right-0 z-30 mt-2 w-[calc(100vw-1.5rem)] max-w-sm rounded-xl border border-slate-200 bg-brand-card p-4 text-sm text-brand-text shadow-lg"
+    >
+      <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
+        <h2 className="font-semibold text-brand-primary">Demo controls</h2>
+        <button
+          type="button"
+          onClick={() => resetMockSettings()}
+          className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-brand-text focus-visible:outline-2 focus-visible:outline-brand-accent"
+        >
+          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Reset</span>
+        </button>
+      </div>
+
+      <div className="mt-3 space-y-3.5">
+        {/* Fleet size */}
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-slate-500">
+            Fleet size
+          </p>
+          <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Fleet size">
+            {FLEET_SIZES.map((size) => {
+              const active = settings.busCount === size
+              return (
+                <button
+                  key={size}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => updateMockSettings({ busCount: size })}
+                  className={`rounded-md border px-2 py-1 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-brand-accent ${
+                    active
+                      ? 'border-brand-primary bg-brand-primary text-white'
+                      : 'border-slate-200 bg-white text-brand-text hover:bg-slate-50'
+                  }`}
+                >
+                  {size}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Playback speed */}
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-slate-500">
+            Playback speed
+          </p>
+          <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Playback speed">
+            {PLAYBACK_SPEEDS.map((speed) => {
+              const active = settings.playbackSpeed === speed
+              return (
+                <button
+                  key={speed}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => updateMockSettings({ playbackSpeed: speed })}
+                  className={`rounded-md border px-2 py-1 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-brand-accent ${
+                    active
+                      ? 'border-brand-primary bg-brand-primary text-white'
+                      : 'border-slate-200 bg-white text-brand-text hover:bg-slate-50'
+                  }`}
+                >
+                  {speed}x
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Fault toggles */}
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-slate-500">
+            Fault injection
+          </p>
+          <div className="space-y-1.5">
+            {FAULT_TOGGLES.map(({ key, label }) => (
+              <label
+                key={key}
+                className="flex cursor-pointer items-center justify-between gap-2 rounded px-1 py-0.5 text-xs hover:bg-slate-50"
+              >
+                <span>{label}</span>
+                <input
+                  type="checkbox"
+                  checked={settings[key]}
+                  onChange={(e) =>
+                    updateMockSettings({ [key]: e.target.checked })
+                  }
+                  className="h-3.5 w-3.5 rounded border-slate-300 accent-brand-primary"
+                />
+              </label>
+            ))}
+          </div>
+        </div>
+
+        {/* Simulate network drop */}
+        <div>
+          <Button
+            variant="outline"
+            onClick={() => {
+              triggerNetworkDrop(20_000)
+              setNowMs(Date.now())
+            }}
+            disabled={isNetworkDropped}
+            className="w-full text-xs"
+          >
+            <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Simulate network drop (20s)</span>
+          </Button>
+          {isNetworkDropped && (
+            <p
+              role="status"
+              className="mt-1.5 text-center text-xs font-medium tabular-nums text-amber-700"
+            >
+              Network drop active ({dropRemainingSec}s)
+            </p>
+          )}
+        </div>
+
+        {/* Live stats */}
+        <div className="rounded-lg border border-slate-200 bg-brand-bg p-2.5 text-xs">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Rate</span>
+              <span className="font-medium tabular-nums">
+                {readingsPerSec}/s
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Buses</span>
+              <span className="font-medium tabular-nums">{busCount}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Invalid</span>
+              <span className="font-medium tabular-nums">
+                {counters.invalid}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Duplicate</span>
+              <span className="font-medium tabular-nums">
+                {counters.duplicate}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Out-of-order</span>
+              <span className="font-medium tabular-nums">
+                {counters.outOfOrder}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

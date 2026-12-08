@@ -9,6 +9,7 @@ export const MAX_TRAIL_POINTS = 30
 export type TrailPoint = [number, number]
 
 const INITIAL_COUNTERS: IngestCounters = {
+  accepted: 0,
   invalid: 0,
   duplicate: 0,
   outOfOrder: 0,
@@ -35,6 +36,7 @@ interface FleetState {
   selectBus: (busId: string | null) => void
   setFollowBus: (follow: boolean) => void
   setStatusFilter: (filter: BusStatus | null) => void
+  pruneBusesToIds: (keepIds: Set<string>) => void
   clearTrail: (busId: string) => void
   clear: () => void
 }
@@ -79,9 +81,13 @@ export const useFleetStore = create<FleetState>((set) => ({
     const { reading, addToTrail, gpsInvalid } = decision
 
     set((state) => {
-      const nextCounters = gpsInvalid
-        ? { ...state.counters, gpsInvalid: state.counters.gpsInvalid + 1 }
-        : state.counters
+      const nextCounters: IngestCounters = {
+        ...state.counters,
+        accepted: state.counters.accepted + 1,
+        gpsInvalid: gpsInvalid
+          ? state.counters.gpsInvalid + 1
+          : state.counters.gpsInvalid,
+      }
 
       if (!addToTrail) {
         return {
@@ -130,6 +136,33 @@ export const useFleetStore = create<FleetState>((set) => ({
   setFollowBus: (followBus) => set({ followBus }),
 
   setStatusFilter: (statusFilter) => set({ statusFilter }),
+
+  pruneBusesToIds: (keepIds) =>
+    set((state) => {
+      const nextBuses: Record<string, TelemetryReading> = {}
+      for (const [id, reading] of Object.entries(state.buses)) {
+        if (keepIds.has(id)) {
+          nextBuses[id] = reading
+        }
+      }
+
+      const nextTrails: Record<string, TrailPoint[]> = {}
+      for (const [id, trail] of Object.entries(state.trails)) {
+        if (keepIds.has(id)) {
+          nextTrails[id] = trail
+        }
+      }
+
+      const selectedStillExists =
+        state.selectedBusId !== null && keepIds.has(state.selectedBusId)
+
+      return {
+        buses: nextBuses,
+        trails: nextTrails,
+        selectedBusId: selectedStillExists ? state.selectedBusId : null,
+        followBus: selectedStillExists ? state.followBus : false,
+      }
+    }),
 
   clearTrail: (busId) =>
     set((state) => {

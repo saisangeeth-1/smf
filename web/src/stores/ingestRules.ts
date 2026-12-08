@@ -1,6 +1,7 @@
 import { telemetryReadingSchema, type TelemetryReading } from '../types/telemetry'
 
 export interface IngestCounters {
+  accepted: number
   invalid: number
   duplicate: number
   outOfOrder: number

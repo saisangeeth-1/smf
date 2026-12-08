@@ -40,6 +40,15 @@ export function App() {
       store.setRoutes(dataSource.getRoutes())
     }
 
+    const unsubscribeFleet = dataSource.onFleetChange
+      ? dataSource.onFleetChange(({ busIds, busRoutes: nextRoutes, busRouteIds: nextRouteIds }) => {
+          const s = useFleetStore.getState()
+          s.setBusRoutes(nextRoutes)
+          s.setBusRouteIds(nextRouteIds)
+          s.pruneBusesToIds(new Set(busIds))
+        })
+      : undefined
+
     const unsubscribe = dataSource.subscribe((reading) => {
       useFleetStore.getState().ingestReading(reading)
     })
@@ -47,6 +56,7 @@ export function App() {
 
     return () => {
       unsubscribe()
+      unsubscribeFleet?.()
       dataSource.stop()
     }
   }, [])
@@ -86,7 +96,10 @@ export function App() {
         <h1 className="text-lg font-semibold text-brand-primary">
           SJIT Smart Fleet
         </h1>
-        <ConnectionIndicator status={connectionStatus} />
+        <ConnectionIndicator
+          status={connectionStatus}
+          isMockMode={DATA_SOURCE_MODE === 'mock'}
+        />
       </header>
 
       <div className="flex flex-1 flex-col gap-3 p-3 sm:p-4 lg:min-h-0">

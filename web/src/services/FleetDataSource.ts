@@ -16,6 +16,12 @@ export interface FleetRoute {
   geometry: LineString
 }
 
+export interface FleetChangePayload {
+  busIds: string[]
+  busRoutes: Record<string, string>
+  busRouteIds: Record<string, string>
+}
+
 export interface FleetDataSource {
   start(): void
   stop(): void
@@ -23,6 +29,7 @@ export interface FleetDataSource {
   getBusRoutes?(): Record<string, string>
   getBusRouteIds?(): Record<string, string>
   getRoutes?(): FleetRoute[]
+  onFleetChange?(listener: (payload: FleetChangePayload) => void): () => void
 }
 
 export type DataSourceMode = 'mock' | 'live'

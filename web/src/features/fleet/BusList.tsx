@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react'
-import { useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { Card } from '../../components/ui/Card'
 import { Input } from '../../components/ui/Input'
 import type { TelemetryReading } from '../../types/telemetry'
@@ -19,6 +19,60 @@ interface BusListProps {
   onSelectBus: (busId: string) => void
 }
 
+interface BusListRowProps {
+  busId: string
+  routeName: string
+  routeColour?: string
+  status: BusStatus
+  lastSeen: string
+  isSelected: boolean
+  onSelect: (busId: string) => void
+}
+
+const BusListRow = memo(function BusListRow({
+  busId,
+  routeName,
+  routeColour,
+  status,
+  lastSeen,
+  isSelected,
+  onSelect,
+}: BusListRowProps) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={() => onSelect(busId)}
+        className={`w-full px-3 py-2.5 text-left transition-colors hover:bg-slate-50 ${
+          isSelected
+            ? 'bg-brand-accent/8 ring-1 ring-inset ring-brand-accent/30'
+            : ''
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm font-semibold text-brand-text">
+            {busId}
+          </span>
+          <BusStatusBadge status={status} />
+        </div>
+        <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-500">
+          <span className="flex min-w-0 items-center gap-1.5">
+            {routeColour && (
+              <span
+                className="h-2 w-2 shrink-0 rounded-full"
+                style={{ backgroundColor: routeColour }}
+                aria-hidden="true"
+              />
+            )}
+            <span className="truncate">{routeName}</span>
+          </span>
+          <span className="shrink-0 tabular-nums">last seen {lastSeen}</span>
+        </div>
+      </button>
+    </li>
+  )
+})
+
 export function BusList({
   buses,
   busRoutes,
@@ -33,8 +87,10 @@ export function BusList({
   const [query, setQuery] = useState('')
   const normalizedQuery = query.trim().toLowerCase()
 
-  const sortedBuses = Object.values(buses).sort((a, b) =>
-    a.bus_id.localeCompare(b.bus_id),
+  const sortedBuses = useMemo(
+    () =>
+      Object.values(buses).sort((a, b) => a.bus_id.localeCompare(b.bus_id)),
+    [buses],
   )
 
   const filteredBuses = sortedBuses.filter((reading) => {
@@ -84,7 +140,6 @@ export function BusList({
             const routeId = busRouteIds[reading.bus_id]
             const routeColour = routeId ? routeColours[routeId] : undefined
             const status = computeBusStatus(reading, nowMs, serverOffsetMs)
-            const isSelected = reading.bus_id === selectedBusId
             const lastSeen = formatRelativeAge(
               reading.received_at,
               nowMs,
@@ -92,39 +147,16 @@ export function BusList({
             )
 
             return (
-              <li key={reading.bus_id}>
-                <button
-                  type="button"
-                  onClick={() => onSelectBus(reading.bus_id)}
-                  className={`w-full px-3 py-2.5 text-left transition-colors hover:bg-slate-50 ${
-                    isSelected
-                      ? 'bg-brand-accent/8 ring-1 ring-inset ring-brand-accent/30'
-                      : ''
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold text-brand-text">
-                      {reading.bus_id}
-                    </span>
-                    <BusStatusBadge status={status} />
-                  </div>
-                  <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-500">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      {routeColour && (
-                        <span
-                          className="h-2 w-2 shrink-0 rounded-full"
-                          style={{ backgroundColor: routeColour }}
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span className="truncate">{routeName}</span>
-                    </span>
-                    <span className="shrink-0 tabular-nums">
-                      last seen {lastSeen}
-                    </span>
-                  </div>
-                </button>
-              </li>
+              <BusListRow
+                key={reading.bus_id}
+                busId={reading.bus_id}
+                routeName={routeName}
+                routeColour={routeColour}
+                status={status}
+                lastSeen={lastSeen}
+                isSelected={reading.bus_id === selectedBusId}
+                onSelect={onSelectBus}
+              />
             )
           })
         )}
