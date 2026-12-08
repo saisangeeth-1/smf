@@ -113,6 +113,14 @@ export class MockFleetDataSource implements FleetDataSource {
     }
   }
 
+  getBusRoutes(): Record<string, string> {
+    const routes: Record<string, string> = {}
+    for (const bus of this.buses) {
+      routes[bus.busId] = DEMO_ROUTES[bus.routeIndex].name
+    }
+    return routes
+  }
+
   private advanceBuses(): void {
     for (const bus of this.buses) {
       const waypoints = DEMO_ROUTES[bus.routeIndex].waypoints

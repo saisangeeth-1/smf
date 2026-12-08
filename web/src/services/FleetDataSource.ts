@@ -3,10 +3,17 @@ import { MockFleetDataSource } from './mockFleetDataSource'
 
 export type ReadingListener = (reading: TelemetryReading) => void
 
+export type ConnectionStatus =
+  | 'mock'
+  | 'connected'
+  | 'reconnecting'
+  | 'disconnected'
+
 export interface FleetDataSource {
   start(): void
   stop(): void
   subscribe(listener: ReadingListener): () => void
+  getBusRoutes?(): Record<string, string>
 }
 
 export type DataSourceMode = 'mock' | 'live'

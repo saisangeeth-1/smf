@@ -1,11 +1,35 @@
 import { useEffect } from 'react'
+import { ConnectionIndicator } from './components/ConnectionIndicator'
+import { Card } from './components/ui/Card'
+import { BusList } from './features/fleet/BusList'
+import { SummaryCards } from './features/fleet/SummaryCards'
+import { BusDetailsPanel } from './features/tracking/BusDetailsPanel'
+import { useNow } from './hooks/useNow'
 import { FleetMap } from './maps/FleetMap'
-import { createFleetDataSource } from './services/FleetDataSource'
+import { createFleetDataSource, DATA_SOURCE_MODE } from './services/FleetDataSource'
 import { useFleetStore } from './stores/fleetStore'
+import { computeBusStatus, type BusStatus } from './utils/status'
 
 export function App() {
+  const nowMs = useNow(1000)
+
+  const buses = useFleetStore((state) => state.buses)
+  const busRoutes = useFleetStore((state) => state.busRoutes)
+  const connectionStatus = useFleetStore((state) => state.connectionStatus)
+  const serverOffsetMs = useFleetStore((state) => state.serverOffsetMs)
+  const selectedBusId = useFleetStore((state) => state.selectedBusId)
+  const followBus = useFleetStore((state) => state.followBus)
+  const selectBus = useFleetStore((state) => state.selectBus)
+  const setFollowBus = useFleetStore((state) => state.setFollowBus)
+
   useEffect(() => {
     const dataSource = createFleetDataSource()
+    const store = useFleetStore.getState()
+    store.setConnectionStatus(DATA_SOURCE_MODE === 'mock' ? 'mock' : 'disconnected')
+    if (dataSource.getBusRoutes) {
+      store.setBusRoutes(dataSource.getBusRoutes())
+    }
+
     const unsubscribe = dataSource.subscribe((reading) => {
       useFleetStore.getState().ingestReading(reading)
     })
@@ -17,16 +41,65 @@ export function App() {
     }
   }, [])
 
+  const counts: Record<'total' | BusStatus, number> = {
+    total: 0,
+    moving: 0,
+    stopped: 0,
+    stale: 0,
+    offline: 0,
+  }
+
+  for (const reading of Object.values(buses)) {
+    counts.total += 1
+    const status = computeBusStatus(reading, nowMs, serverOffsetMs)
+    counts[status] += 1
+  }
+
+  const selectedReading = selectedBusId ? (buses[selectedBusId] ?? null) : null
+  const selectedRouteName = selectedBusId
+    ? (busRoutes[selectedBusId] ?? 'Unregistered')
+    : ''
+
   return (
-    <div className="flex h-screen flex-col bg-brand-bg text-brand-text">
-      <header className="flex items-center border-b border-slate-200 bg-brand-card px-5 py-3">
+    <div className="flex min-h-screen flex-col bg-brand-bg text-brand-text lg:h-screen lg:overflow-hidden">
+      <header className="flex items-center justify-between border-b border-slate-200 bg-brand-card px-4 py-3 sm:px-5">
         <h1 className="text-lg font-semibold text-brand-primary">
           SJIT Smart Fleet
         </h1>
+        <ConnectionIndicator status={connectionStatus} />
       </header>
-      <main className="flex-1">
-        <FleetMap />
-      </main>
+
+      <div className="flex flex-1 flex-col gap-3 p-3 sm:p-4 lg:min-h-0">
+        <SummaryCards counts={counts} />
+
+        <main className="grid grid-cols-1 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[280px_1fr_300px]">
+          <div className="max-h-72 lg:h-full lg:max-h-none lg:min-h-0">
+            <BusList
+              buses={buses}
+              busRoutes={busRoutes}
+              selectedBusId={selectedBusId}
+              nowMs={nowMs}
+              serverOffsetMs={serverOffsetMs}
+              onSelectBus={selectBus}
+            />
+          </div>
+
+          <Card className="h-[360px] overflow-hidden lg:h-full lg:min-h-0">
+            <FleetMap nowMs={nowMs} />
+          </Card>
+
+          <div className="lg:h-full lg:min-h-0">
+            <BusDetailsPanel
+              reading={selectedReading}
+              routeName={selectedRouteName}
+              followBus={followBus}
+              nowMs={nowMs}
+              serverOffsetMs={serverOffsetMs}
+              onToggleFollow={setFollowBus}
+            />
+          </div>
+        </main>
+      </div>
     </div>
   )
 }

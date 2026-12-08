@@ -18,12 +18,12 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] Buses drawn from a GeoJSON source, rotated by heading, coloured by status
 
 ### M2 — Fleet UI
-- [ ] `status.ts` with thresholds in one config + Vitest tests
-- [ ] Summary cards: total / moving / stopped / stale / offline
-- [ ] Searchable bus list with status badge and "last seen"
-- [ ] Bus details panel (speed, GPS validity, fix time, contact time, route)
-- [ ] Follow-bus toggle (map only recentres when on)
-- [ ] Connection indicator in header
+- [x] `status.ts` with thresholds in one config + Vitest tests
+- [x] Summary cards: total / moving / stopped / stale / offline
+- [x] Searchable bus list with status badge and "last seen"
+- [x] Bus details panel (speed, GPS validity, fix time, contact time, route)
+- [x] Follow-bus toggle (map only recentres when on)
+- [x] Connection indicator in header
 
 ### M3 — Data correctness
 - [ ] Reject invalid coordinates/speeds/headings

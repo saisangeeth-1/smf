@@ -1,26 +1,45 @@
 import {
   Map,
   NavigationControl,
+  setWorkerUrl,
   type ErrorEvent,
   type GeoJSONSource,
+  type MapLayerMouseEvent,
 } from 'maplibre-gl'
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
+
+setWorkerUrl(workerUrl)
 import { useEffect, useRef } from 'react'
 import { useFleetStore } from '../stores/fleetStore'
+import type { BusStatus } from '../utils/status'
 import { busesToGeoJson, createBusMarkerImage } from './busGeoJson'
 import {
-  BUS_ICON_ID,
   BUS_LAYER_ID,
   BUS_SOURCE_ID,
   DEFAULT_MAP_VIEW,
+  getBusIconId,
   MAP_STYLE_URL,
+  STATUS_COLORS,
 } from './mapConfig'
 
-export function FleetMap() {
+interface FleetMapProps {
+  nowMs: number
+}
+
+const ALL_STATUSES: BusStatus[] = ['moving', 'stopped', 'stale', 'offline']
+
+export function FleetMap({ nowMs }: FleetMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<Map | null>(null)
   const isLoadedRef = useRef(false)
 
+  const buses = useFleetStore((state) => state.buses)
+  const serverOffsetMs = useFleetStore((state) => state.serverOffsetMs)
+  const selectedBusId = useFleetStore((state) => state.selectedBusId)
+  const followBus = useFleetStore((state) => state.followBus)
+
+  // Initialise MapLibre ONCE
   useEffect(() => {
     const container = containerRef.current
     if (!container || mapRef.current) {
@@ -38,14 +57,23 @@ export function FleetMap() {
     mapRef.current = map
 
     map.on('load', () => {
-      if (!map.hasImage(BUS_ICON_ID)) {
-        map.addImage(BUS_ICON_ID, createBusMarkerImage())
+      for (const status of ALL_STATUSES) {
+        const iconId = getBusIconId(status)
+        if (!map.hasImage(iconId)) {
+          map.addImage(iconId, createBusMarkerImage(STATUS_COLORS[status]))
+        }
       }
 
+      const initialState = useFleetStore.getState()
       if (!map.getSource(BUS_SOURCE_ID)) {
         map.addSource(BUS_SOURCE_ID, {
           type: 'geojson',
-          data: busesToGeoJson(useFleetStore.getState().buses),
+          data: busesToGeoJson(
+            initialState.buses,
+            Date.now(),
+            initialState.serverOffsetMs,
+            initialState.selectedBusId,
+          ),
         })
       }
 
@@ -55,8 +83,20 @@ export function FleetMap() {
           type: 'symbol',
           source: BUS_SOURCE_ID,
           layout: {
-            'icon-image': BUS_ICON_ID,
-            'icon-size': 0.9,
+            'icon-image': [
+              'match',
+              ['get', 'status'],
+              'moving',
+              getBusIconId('moving'),
+              'stopped',
+              getBusIconId('stopped'),
+              'stale',
+              getBusIconId('stale'),
+              'offline',
+              getBusIconId('offline'),
+              getBusIconId('offline'),
+            ],
+            'icon-size': ['case', ['get', 'selected'], 1.15, 0.9],
             'icon-rotate': ['get', 'heading_deg'],
             'icon-rotation-alignment': 'map',
             'icon-allow-overlap': true,
@@ -68,29 +108,56 @@ export function FleetMap() {
       isLoadedRef.current = true
     })
 
+    map.on('click', BUS_LAYER_ID, (event: MapLayerMouseEvent) => {
+      const busId = event.features?.[0]?.properties?.bus_id
+      if (typeof busId === 'string') {
+        useFleetStore.getState().selectBus(busId)
+      }
+    })
+
+    map.on('mouseenter', BUS_LAYER_ID, () => {
+      map.getCanvas().style.cursor = 'pointer'
+    })
+
+    map.on('mouseleave', BUS_LAYER_ID, () => {
+      map.getCanvas().style.cursor = ''
+    })
+
     map.on('error', (event: ErrorEvent) => {
       console.warn('MapLibre error:', event.error)
     })
 
-    const unsubscribe = useFleetStore.subscribe((state) => {
-      if (!isLoadedRef.current) {
-        return
-      }
-      const source = map.getSource(BUS_SOURCE_ID) as
-        | GeoJSONSource
-        | undefined
-      if (source) {
-        source.setData(busesToGeoJson(state.buses))
-      }
-    })
-
     return () => {
-      unsubscribe()
       isLoadedRef.current = false
       map.remove()
       mapRef.current = null
     }
   }, [])
+
+  // Update GeoJSON source in place when buses, clock tick, or selection change
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !isLoadedRef.current) {
+      return
+    }
+    const source = map.getSource(BUS_SOURCE_ID) as GeoJSONSource | undefined
+    if (source) {
+      source.setData(busesToGeoJson(buses, nowMs, serverOffsetMs, selectedBusId))
+    }
+  }, [buses, nowMs, serverOffsetMs, selectedBusId])
+
+  // Recentre map ONLY when Follow bus is enabled and a bus is selected
+  const followedBus = selectedBusId ? buses[selectedBusId] : undefined
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !isLoadedRef.current || !followBus || !followedBus) {
+      return
+    }
+    map.easeTo({
+      center: [followedBus.longitude, followedBus.latitude],
+      duration: 500,
+    })
+  }, [followBus, followedBus])
 
   return (
     <div

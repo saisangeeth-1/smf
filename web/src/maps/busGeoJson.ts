@@ -1,15 +1,20 @@
 import type { Feature, FeatureCollection, Point } from 'geojson'
 import type { TelemetryReading } from '../types/telemetry'
-import { BRAND_PRIMARY_COLOR } from './mapConfig'
+import { computeBusStatus, type BusStatus } from '../utils/status'
 
 export interface BusFeatureProperties {
   bus_id: string
   heading_deg: number
   speed_kmh: number
+  status: BusStatus
+  selected: boolean
 }
 
 export function busesToGeoJson(
   buses: Record<string, TelemetryReading>,
+  localNowMs: number,
+  serverOffsetMs: number,
+  selectedBusId: string | null,
 ): FeatureCollection<Point, BusFeatureProperties> {
   const features: Feature<Point, BusFeatureProperties>[] = Object.values(
     buses,
@@ -23,6 +28,8 @@ export function busesToGeoJson(
       bus_id: reading.bus_id,
       heading_deg: reading.heading_deg,
       speed_kmh: reading.speed_kmh,
+      status: computeBusStatus(reading, localNowMs, serverOffsetMs),
+      selected: reading.bus_id === selectedBusId,
     },
   }))
 
@@ -33,10 +40,10 @@ export function busesToGeoJson(
 }
 
 /**
- * Draws a north-facing directional marker in the brand primary colour so
+ * Draws a north-facing directional marker in the given status colour so
  * MapLibre `icon-rotate` aligns directly with `heading_deg`.
  */
-export function createBusMarkerImage(size = 36): ImageData {
+export function createBusMarkerImage(color: string, size = 36): ImageData {
   const canvas = document.createElement('canvas')
   canvas.width = size
   canvas.height = size
@@ -56,10 +63,10 @@ export function createBusMarkerImage(size = 36): ImageData {
   ctx.fillStyle = '#FFFFFF'
   ctx.fill()
 
-  // Brand primary circle
+  // Status-coloured circle
   ctx.beginPath()
   ctx.arc(cx, cy, radius, 0, Math.PI * 2)
-  ctx.fillStyle = BRAND_PRIMARY_COLOR
+  ctx.fillStyle = color
   ctx.fill()
 
   // North-pointing chevron inside the marker

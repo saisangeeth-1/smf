@@ -1,0 +1,111 @@
+import { Search } from 'lucide-react'
+import { useState } from 'react'
+import { Card } from '../../components/ui/Card'
+import { Input } from '../../components/ui/Input'
+import type { TelemetryReading } from '../../types/telemetry'
+import { formatRelativeAge } from '../../utils/format'
+import { computeBusStatus } from '../../utils/status'
+import { BusStatusBadge } from './BusStatusBadge'
+
+interface BusListProps {
+  buses: Record<string, TelemetryReading>
+  busRoutes: Record<string, string>
+  selectedBusId: string | null
+  nowMs: number
+  serverOffsetMs: number
+  onSelectBus: (busId: string) => void
+}
+
+export function BusList({
+  buses,
+  busRoutes,
+  selectedBusId,
+  nowMs,
+  serverOffsetMs,
+  onSelectBus,
+}: BusListProps) {
+  const [query, setQuery] = useState('')
+  const normalizedQuery = query.trim().toLowerCase()
+
+  const sortedBuses = Object.values(buses).sort((a, b) =>
+    a.bus_id.localeCompare(b.bus_id),
+  )
+
+  const filteredBuses = sortedBuses.filter((reading) => {
+    if (!normalizedQuery) {
+      return true
+    }
+    const routeName = busRoutes[reading.bus_id] ?? 'Unregistered'
+    return (
+      reading.bus_id.toLowerCase().includes(normalizedQuery) ||
+      routeName.toLowerCase().includes(normalizedQuery)
+    )
+  })
+
+  return (
+    <Card className="flex h-full flex-col overflow-hidden">
+      <div className="border-b border-slate-200 p-3">
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search bus ID or route..."
+            aria-label="Search buses"
+            className="pl-8"
+          />
+        </div>
+      </div>
+
+      <ul className="flex-1 divide-y divide-slate-100 overflow-y-auto">
+        {filteredBuses.length === 0 ? (
+          <li className="p-4 text-center text-sm text-slate-500">
+            No matching buses
+          </li>
+        ) : (
+          filteredBuses.map((reading) => {
+            const routeName = busRoutes[reading.bus_id] ?? 'Unregistered'
+            const status = computeBusStatus(reading, nowMs, serverOffsetMs)
+            const isSelected = reading.bus_id === selectedBusId
+            const lastSeen = formatRelativeAge(
+              reading.received_at,
+              nowMs,
+              serverOffsetMs,
+            )
+
+            return (
+              <li key={reading.bus_id}>
+                <button
+                  type="button"
+                  onClick={() => onSelectBus(reading.bus_id)}
+                  className={`w-full px-3 py-2.5 text-left transition-colors hover:bg-slate-50 ${
+                    isSelected
+                      ? 'bg-brand-accent/8 ring-1 ring-inset ring-brand-accent/30'
+                      : ''
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-brand-text">
+                      {reading.bus_id}
+                    </span>
+                    <BusStatusBadge status={status} />
+                  </div>
+                  <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-500">
+                    <span className="truncate">{routeName}</span>
+                    <span className="shrink-0 tabular-nums">
+                      last seen {lastSeen}
+                    </span>
+                  </div>
+                </button>
+              </li>
+            )
+          })
+        )}
+      </ul>
+    </Card>
+  )
+}
