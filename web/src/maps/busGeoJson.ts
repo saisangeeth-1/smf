@@ -1,6 +1,9 @@
-import type { Feature, FeatureCollection, Point } from 'geojson'
+import type { Feature, FeatureCollection, LineString, Point } from 'geojson'
+import type { FleetRoute } from '../services/FleetDataSource'
+import type { TrailPoint } from '../stores/fleetStore'
 import type { TelemetryReading } from '../types/telemetry'
 import { computeBusStatus, type BusStatus } from '../utils/status'
+import { darkenHex, DEFAULT_ROUTE_COLOUR } from './mapConfig'
 
 export interface BusFeatureProperties {
   bus_id: string
@@ -8,6 +11,16 @@ export interface BusFeatureProperties {
   speed_kmh: number
   status: BusStatus
   selected: boolean
+}
+
+export interface RouteFeatureProperties {
+  id: string
+  name: string
+  colour: string
+}
+
+export interface TrailFeatureProperties {
+  colour: string
 }
 
 export function busesToGeoJson(
@@ -36,6 +49,51 @@ export function busesToGeoJson(
   return {
     type: 'FeatureCollection',
     features,
+  }
+}
+
+export function routesToGeoJson(
+  routes: FleetRoute[],
+): FeatureCollection<LineString, RouteFeatureProperties> {
+  return {
+    type: 'FeatureCollection',
+    features: routes.map((route) => ({
+      type: 'Feature',
+      geometry: route.geometry,
+      properties: {
+        id: route.id,
+        name: route.name,
+        colour: route.colour ?? DEFAULT_ROUTE_COLOUR,
+      },
+    })),
+  }
+}
+
+export function trailToGeoJson(
+  points: TrailPoint[] | undefined,
+  routeColour: string,
+): FeatureCollection<LineString, TrailFeatureProperties> {
+  if (!points || points.length < 2) {
+    return {
+      type: 'FeatureCollection',
+      features: [],
+    }
+  }
+
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        geometry: {
+          type: 'LineString',
+          coordinates: points,
+        },
+        properties: {
+          colour: darkenHex(routeColour),
+        },
+      },
+    ],
   }
 }
 

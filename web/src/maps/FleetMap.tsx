@@ -8,20 +8,32 @@ import {
 } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
-
-setWorkerUrl(workerUrl)
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useFleetStore } from '../stores/fleetStore'
 import type { BusStatus } from '../utils/status'
-import { busesToGeoJson, createBusMarkerImage } from './busGeoJson'
+import {
+  busesToGeoJson,
+  createBusMarkerImage,
+  routesToGeoJson,
+  trailToGeoJson,
+} from './busGeoJson'
 import {
   BUS_LAYER_ID,
   BUS_SOURCE_ID,
   DEFAULT_MAP_VIEW,
+  DEFAULT_ROUTE_COLOUR,
   getBusIconId,
   MAP_STYLE_URL,
+  ROUTE_CASING_LAYER_ID,
+  ROUTE_LAYER_ID,
+  ROUTE_SOURCE_ID,
   STATUS_COLORS,
+  TRAIL_LAYER_ID,
+  TRAIL_SOURCE_ID,
 } from './mapConfig'
+import { MapLegend } from './MapLegend'
+
+setWorkerUrl(workerUrl)
 
 interface FleetMapProps {
   nowMs: number
@@ -33,11 +45,21 @@ export function FleetMap({ nowMs }: FleetMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<Map | null>(null)
   const isLoadedRef = useRef(false)
+  const [showRoutes, setShowRoutes] = useState(true)
 
   const buses = useFleetStore((state) => state.buses)
+  const routes = useFleetStore((state) => state.routes)
+  const busRouteIds = useFleetStore((state) => state.busRouteIds)
+  const trails = useFleetStore((state) => state.trails)
   const serverOffsetMs = useFleetStore((state) => state.serverOffsetMs)
   const selectedBusId = useFleetStore((state) => state.selectedBusId)
   const followBus = useFleetStore((state) => state.followBus)
+
+  const selectedRouteId = selectedBusId
+    ? (busRouteIds[selectedBusId] ?? null)
+    : null
+  const selectedRouteColour =
+    routes.find((r) => r.id === selectedRouteId)?.colour ?? DEFAULT_ROUTE_COLOUR
 
   // Initialise MapLibre ONCE
   useEffect(() => {
@@ -65,6 +87,75 @@ export function FleetMap({ nowMs }: FleetMapProps) {
       }
 
       const initialState = useFleetStore.getState()
+
+      // 1. Planned routes source + layers (drawn UNDER trail and bus layers)
+      if (!map.getSource(ROUTE_SOURCE_ID)) {
+        map.addSource(ROUTE_SOURCE_ID, {
+          type: 'geojson',
+          data: routesToGeoJson(initialState.routes),
+        })
+      }
+
+      if (!map.getLayer(ROUTE_CASING_LAYER_ID)) {
+        map.addLayer({
+          id: ROUTE_CASING_LAYER_ID,
+          type: 'line',
+          source: ROUTE_SOURCE_ID,
+          layout: {
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': '#FFFFFF',
+            'line-width': 5.5,
+            'line-opacity': 0.85,
+          },
+        })
+      }
+
+      if (!map.getLayer(ROUTE_LAYER_ID)) {
+        map.addLayer({
+          id: ROUTE_LAYER_ID,
+          type: 'line',
+          source: ROUTE_SOURCE_ID,
+          layout: {
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': ['get', 'colour'],
+            'line-width': 3.5,
+            'line-opacity': 0.55,
+          },
+        })
+      }
+
+      // 2. Selected bus trail source + layer (drawn OVER routes, UNDER buses)
+      if (!map.getSource(TRAIL_SOURCE_ID)) {
+        map.addSource(TRAIL_SOURCE_ID, {
+          type: 'geojson',
+          data: trailToGeoJson(undefined, DEFAULT_ROUTE_COLOUR),
+        })
+      }
+
+      if (!map.getLayer(TRAIL_LAYER_ID)) {
+        map.addLayer({
+          id: TRAIL_LAYER_ID,
+          type: 'line',
+          source: TRAIL_SOURCE_ID,
+          layout: {
+            'line-cap': 'round',
+            'line-join': 'round',
+          },
+          paint: {
+            'line-color': ['get', 'colour'],
+            'line-width': 4,
+            'line-opacity': 0.9,
+          },
+        })
+      }
+
+      // 3. Bus markers source + layer
       if (!map.getSource(BUS_SOURCE_ID)) {
         map.addSource(BUS_SOURCE_ID, {
           type: 'geojson',
@@ -134,7 +225,83 @@ export function FleetMap({ nowMs }: FleetMapProps) {
     }
   }, [])
 
-  // Update GeoJSON source in place when buses, clock tick, or selection change
+  // Update routes GeoJSON source in place
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !isLoadedRef.current) {
+      return
+    }
+    const source = map.getSource(ROUTE_SOURCE_ID) as GeoJSONSource | undefined
+    if (source) {
+      source.setData(routesToGeoJson(routes))
+    }
+  }, [routes])
+
+  // Highlight selected route & dim others without re-adding layers
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !isLoadedRef.current) {
+      return
+    }
+
+    if (selectedRouteId) {
+      map.setPaintProperty(ROUTE_LAYER_ID, 'line-width', [
+        'case',
+        ['==', ['get', 'id'], selectedRouteId],
+        5.5,
+        2.5,
+      ])
+      map.setPaintProperty(ROUTE_LAYER_ID, 'line-opacity', [
+        'case',
+        ['==', ['get', 'id'], selectedRouteId],
+        1,
+        0.25,
+      ])
+      map.setPaintProperty(ROUTE_CASING_LAYER_ID, 'line-width', [
+        'case',
+        ['==', ['get', 'id'], selectedRouteId],
+        8,
+        4,
+      ])
+      map.setPaintProperty(ROUTE_CASING_LAYER_ID, 'line-opacity', [
+        'case',
+        ['==', ['get', 'id'], selectedRouteId],
+        0.95,
+        0.4,
+      ])
+    } else {
+      map.setPaintProperty(ROUTE_LAYER_ID, 'line-width', 3.5)
+      map.setPaintProperty(ROUTE_LAYER_ID, 'line-opacity', 0.55)
+      map.setPaintProperty(ROUTE_CASING_LAYER_ID, 'line-width', 5.5)
+      map.setPaintProperty(ROUTE_CASING_LAYER_ID, 'line-opacity', 0.85)
+    }
+  }, [selectedRouteId])
+
+  // Toggle route layer visibility without removing the layer
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !isLoadedRef.current) {
+      return
+    }
+    const visibility = showRoutes ? 'visible' : 'none'
+    map.setLayoutProperty(ROUTE_LAYER_ID, 'visibility', visibility)
+    map.setLayoutProperty(ROUTE_CASING_LAYER_ID, 'visibility', visibility)
+  }, [showRoutes])
+
+  // Update selected bus trail in place; clear when selection is cleared
+  const selectedTrail = selectedBusId ? trails[selectedBusId] : undefined
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !isLoadedRef.current) {
+      return
+    }
+    const source = map.getSource(TRAIL_SOURCE_ID) as GeoJSONSource | undefined
+    if (source) {
+      source.setData(trailToGeoJson(selectedTrail, selectedRouteColour))
+    }
+  }, [selectedTrail, selectedRouteColour])
+
+  // Update bus GeoJSON source in place when buses, clock tick, or selection change
   useEffect(() => {
     const map = mapRef.current
     if (!map || !isLoadedRef.current) {
@@ -160,10 +327,17 @@ export function FleetMap({ nowMs }: FleetMapProps) {
   }, [followBus, followedBus])
 
   return (
-    <div
-      ref={containerRef}
-      className="h-full w-full"
-      aria-label="Live fleet map"
-    />
+    <div className="relative h-full w-full">
+      <div
+        ref={containerRef}
+        className="h-full w-full"
+        aria-label="Live fleet map"
+      />
+      <MapLegend
+        routes={routes}
+        showRoutes={showRoutes}
+        onToggleRoutes={setShowRoutes}
+      />
+    </div>
   )
 }

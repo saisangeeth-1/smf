@@ -11,8 +11,17 @@ export const DEFAULT_MAP_VIEW = {
   zoom: 11.5,
 }
 
+export const ROUTE_SOURCE_ID = 'fleet-routes'
+export const ROUTE_CASING_LAYER_ID = 'fleet-routes-casing'
+export const ROUTE_LAYER_ID = 'fleet-routes-layer'
+
+export const TRAIL_SOURCE_ID = 'fleet-selected-trail'
+export const TRAIL_LAYER_ID = 'fleet-selected-trail-layer'
+
 export const BUS_SOURCE_ID = 'fleet-buses'
 export const BUS_LAYER_ID = 'fleet-buses-layer'
+
+export const DEFAULT_ROUTE_COLOUR = '#095644'
 
 export const STATUS_COLORS: Record<BusStatus, string> = {
   moving: '#16A34A',
@@ -23,4 +32,23 @@ export const STATUS_COLORS: Record<BusStatus, string> = {
 
 export function getBusIconId(status: BusStatus): string {
   return `bus-marker-${status}`
+}
+
+/**
+ * Darkens a 6-digit hex colour for rendering a bus's recent trail over its
+ * planned route line.
+ */
+export function darkenHex(hex: string, factor = 0.65): string {
+  const clean = hex.replace('#', '')
+  if (clean.length !== 6) {
+    return DEFAULT_ROUTE_COLOUR
+  }
+  const r = Math.round(parseInt(clean.slice(0, 2), 16) * factor)
+  const g = Math.round(parseInt(clean.slice(2, 4), 16) * factor)
+  const b = Math.round(parseInt(clean.slice(4, 6), 16) * factor)
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) {
+    return DEFAULT_ROUTE_COLOUR
+  }
+  const toHex = (n: number) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, '0')
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`
 }

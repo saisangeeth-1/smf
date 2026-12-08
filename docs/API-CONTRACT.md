@@ -65,6 +65,22 @@ It lives in the bus record (`GET /api/buses`).
 | GET | `/api/routes/:id` | Stored route geometry (GeoJSON LineString) | After MVP |
 | GET | `/api/buses/:id/history` | Past positions | After MVP |
 
+### `GET /api/routes/:id` response (After MVP)
+
+```json
+{
+  "id": "ROUTE_1",
+  "name": "OMR Express",
+  "colour": "#2563EB",
+  "geometry": {
+    "type": "LineString",
+    "coordinates": [[80.2476, 13.0063], [80.2528, 12.9852]]
+  }
+}
+```
+
+`colour` is optional; if omitted, the dashboard falls back to a default route colour.
+
 ### `GET /api/positions/latest` response
 
 ```json

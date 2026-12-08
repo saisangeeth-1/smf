@@ -15,6 +15,8 @@ export function App() {
 
   const buses = useFleetStore((state) => state.buses)
   const busRoutes = useFleetStore((state) => state.busRoutes)
+  const busRouteIds = useFleetStore((state) => state.busRouteIds)
+  const routes = useFleetStore((state) => state.routes)
   const connectionStatus = useFleetStore((state) => state.connectionStatus)
   const serverOffsetMs = useFleetStore((state) => state.serverOffsetMs)
   const selectedBusId = useFleetStore((state) => state.selectedBusId)
@@ -28,6 +30,12 @@ export function App() {
     store.setConnectionStatus(DATA_SOURCE_MODE === 'mock' ? 'mock' : 'disconnected')
     if (dataSource.getBusRoutes) {
       store.setBusRoutes(dataSource.getBusRoutes())
+    }
+    if (dataSource.getBusRouteIds) {
+      store.setBusRouteIds(dataSource.getBusRouteIds())
+    }
+    if (dataSource.getRoutes) {
+      store.setRoutes(dataSource.getRoutes())
     }
 
     const unsubscribe = dataSource.subscribe((reading) => {
@@ -55,10 +63,20 @@ export function App() {
     counts[status] += 1
   }
 
+  const routeColours: Record<string, string> = {}
+  for (const route of routes) {
+    if (route.colour) {
+      routeColours[route.id] = route.colour
+    }
+  }
+
   const selectedReading = selectedBusId ? (buses[selectedBusId] ?? null) : null
   const selectedRouteName = selectedBusId
     ? (busRoutes[selectedBusId] ?? 'Unregistered')
     : ''
+  const selectedRouteColour = selectedBusId
+    ? routeColours[busRouteIds[selectedBusId] ?? '']
+    : undefined
 
   return (
     <div className="flex min-h-screen flex-col bg-brand-bg text-brand-text lg:h-screen lg:overflow-hidden">
@@ -77,6 +95,8 @@ export function App() {
             <BusList
               buses={buses}
               busRoutes={busRoutes}
+              busRouteIds={busRouteIds}
+              routeColours={routeColours}
               selectedBusId={selectedBusId}
               nowMs={nowMs}
               serverOffsetMs={serverOffsetMs}
@@ -92,10 +112,12 @@ export function App() {
             <BusDetailsPanel
               reading={selectedReading}
               routeName={selectedRouteName}
+              routeColour={selectedRouteColour}
               followBus={followBus}
               nowMs={nowMs}
               serverOffsetMs={serverOffsetMs}
               onToggleFollow={setFollowBus}
+              onClearSelection={() => selectBus(null)}
             />
           </div>
         </main>

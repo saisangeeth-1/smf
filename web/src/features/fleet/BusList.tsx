@@ -10,6 +10,8 @@ import { BusStatusBadge } from './BusStatusBadge'
 interface BusListProps {
   buses: Record<string, TelemetryReading>
   busRoutes: Record<string, string>
+  busRouteIds: Record<string, string>
+  routeColours: Record<string, string>
   selectedBusId: string | null
   nowMs: number
   serverOffsetMs: number
@@ -19,6 +21,8 @@ interface BusListProps {
 export function BusList({
   buses,
   busRoutes,
+  busRouteIds,
+  routeColours,
   selectedBusId,
   nowMs,
   serverOffsetMs,
@@ -69,6 +73,8 @@ export function BusList({
         ) : (
           filteredBuses.map((reading) => {
             const routeName = busRoutes[reading.bus_id] ?? 'Unregistered'
+            const routeId = busRouteIds[reading.bus_id]
+            const routeColour = routeId ? routeColours[routeId] : undefined
             const status = computeBusStatus(reading, nowMs, serverOffsetMs)
             const isSelected = reading.bus_id === selectedBusId
             const lastSeen = formatRelativeAge(
@@ -95,7 +101,16 @@ export function BusList({
                     <BusStatusBadge status={status} />
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-500">
-                    <span className="truncate">{routeName}</span>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      {routeColour && (
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: routeColour }}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="truncate">{routeName}</span>
+                    </span>
                     <span className="shrink-0 tabular-nums">
                       last seen {lastSeen}
                     </span>

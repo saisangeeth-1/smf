@@ -1,3 +1,5 @@
+import type { LineString } from 'geojson'
+
 export interface Waypoint {
   latitude: number
   longitude: number
@@ -6,6 +8,7 @@ export interface Waypoint {
 export interface DemoRoute {
   id: string
   name: string
+  colour: string
   waypoints: readonly Waypoint[]
 }
 
@@ -17,6 +20,7 @@ export const DEMO_ROUTES: readonly DemoRoute[] = [
   {
     id: 'ROUTE_1',
     name: 'OMR Express',
+    colour: '#2563EB',
     waypoints: [
       { latitude: 13.0063, longitude: 80.2476 }, // Madhya Kailash
       { latitude: 12.9852, longitude: 80.2528 }, // Tidel Park / Thiruvanmiyur
@@ -33,6 +37,7 @@ export const DEMO_ROUTES: readonly DemoRoute[] = [
   {
     id: 'ROUTE_2',
     name: 'Velachery - Sholinganallur',
+    colour: '#9333EA',
     waypoints: [
       { latitude: 12.9791, longitude: 80.2185 }, // Velachery
       { latitude: 12.9522, longitude: 80.2054 }, // Pallikaranai North
@@ -46,3 +51,10 @@ export const DEMO_ROUTES: readonly DemoRoute[] = [
     ],
   },
 ]
+
+export function demoRouteToLineString(route: DemoRoute): LineString {
+  return {
+    type: 'LineString',
+    coordinates: route.waypoints.map((wp) => [wp.longitude, wp.latitude]),
+  }
+}

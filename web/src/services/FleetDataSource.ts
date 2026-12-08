@@ -1,3 +1,4 @@
+import type { LineString } from 'geojson'
 import type { TelemetryReading } from '../types/telemetry'
 import { MockFleetDataSource } from './mockFleetDataSource'
 
@@ -9,11 +10,20 @@ export type ConnectionStatus =
   | 'reconnecting'
   | 'disconnected'
 
+export interface FleetRoute {
+  id: string
+  name: string
+  colour?: string
+  geometry: LineString
+}
+
 export interface FleetDataSource {
   start(): void
   stop(): void
   subscribe(listener: ReadingListener): () => void
   getBusRoutes?(): Record<string, string>
+  getBusRouteIds?(): Record<string, string>
+  getRoutes?(): FleetRoute[]
 }
 
 export type DataSourceMode = 'mock' | 'live'

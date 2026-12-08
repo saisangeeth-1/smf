@@ -1,4 +1,4 @@
-import { Bus, Crosshair, Navigation } from 'lucide-react'
+import { Bus, Crosshair, Navigation, X } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import type { TelemetryReading } from '../../types/telemetry'
@@ -9,19 +9,23 @@ import { BusStatusBadge } from '../fleet/BusStatusBadge'
 interface BusDetailsPanelProps {
   reading: TelemetryReading | null
   routeName: string
+  routeColour?: string
   followBus: boolean
   nowMs: number
   serverOffsetMs: number
   onToggleFollow: (follow: boolean) => void
+  onClearSelection: () => void
 }
 
 export function BusDetailsPanel({
   reading,
   routeName,
+  routeColour,
   followBus,
   nowMs,
   serverOffsetMs,
   onToggleFollow,
+  onClearSelection,
 }: BusDetailsPanelProps) {
   if (!reading) {
     return (
@@ -48,9 +52,28 @@ export function BusDetailsPanel({
             <h2 className="text-base font-semibold text-brand-text">
               {reading.bus_id}
             </h2>
-            <p className="text-xs text-slate-500">{routeName}</p>
+            <p className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">
+              {routeColour && (
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: routeColour }}
+                  aria-hidden="true"
+                />
+              )}
+              <span>{routeName}</span>
+            </p>
           </div>
-          <BusStatusBadge status={status} />
+          <div className="flex items-center gap-1.5">
+            <BusStatusBadge status={status} />
+            <button
+              type="button"
+              onClick={onClearSelection}
+              aria-label="Clear selection"
+              className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-brand-text"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         <dl className="mt-3 space-y-2.5 text-sm">

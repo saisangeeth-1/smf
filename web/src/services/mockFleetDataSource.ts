@@ -1,6 +1,14 @@
 import { telemetryReadingSchema } from '../types/telemetry'
-import { DEMO_ROUTES, type Waypoint } from './demoRoutes'
-import type { FleetDataSource, ReadingListener } from './FleetDataSource'
+import {
+  DEMO_ROUTES,
+  demoRouteToLineString,
+  type Waypoint,
+} from './demoRoutes'
+import type {
+  FleetDataSource,
+  FleetRoute,
+  ReadingListener,
+} from './FleetDataSource'
 
 const BUS_COUNT = 10
 const TICK_INTERVAL_MS = 5000
@@ -119,6 +127,23 @@ export class MockFleetDataSource implements FleetDataSource {
       routes[bus.busId] = DEMO_ROUTES[bus.routeIndex].name
     }
     return routes
+  }
+
+  getBusRouteIds(): Record<string, string> {
+    const routeIds: Record<string, string> = {}
+    for (const bus of this.buses) {
+      routeIds[bus.busId] = DEMO_ROUTES[bus.routeIndex].id
+    }
+    return routeIds
+  }
+
+  getRoutes(): FleetRoute[] {
+    return DEMO_ROUTES.map((route) => ({
+      id: route.id,
+      name: route.name,
+      colour: route.colour,
+      geometry: demoRouteToLineString(route),
+    }))
   }
 
   private advanceBuses(): void {

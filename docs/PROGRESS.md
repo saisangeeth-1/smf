@@ -25,6 +25,13 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] Follow-bus toggle (map only recentres when on)
 - [x] Connection indicator in header
 
+### M2.5 — Route visuals
+- [x] Route colours and GeoJSON exposed via `FleetDataSource`
+- [x] Planned route lines layer with white casing and selection highlight
+- [x] Capped 30-point trail buffer per bus + Vitest tests
+- [x] Route colour dots in bus list and details panel
+- [x] Map legend with route colours, status colours, and "Show routes" toggle
+
 ### M3 — Data correctness
 - [ ] Reject invalid coordinates/speeds/headings
 - [ ] Ignore duplicates and out-of-order readings (Vitest tests)
