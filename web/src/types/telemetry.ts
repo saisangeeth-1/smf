@@ -65,3 +65,28 @@ export interface LatestPositionsSnapshot {
   positions: TelemetryReading[]
   rejectedCount: number
 }
+
+/**
+ * WebSocket `position` message (API-CONTRACT.md section 4).
+ */
+export const wsPositionMessageSchema = z.object({
+  type: z.literal('position'),
+  data: telemetryReadingSchema,
+})
+
+/**
+ * WebSocket `heartbeat` message (API-CONTRACT.md section 4).
+ */
+export const wsHeartbeatMessageSchema = z.object({
+  type: z.literal('heartbeat'),
+  server_time: serverTimeSchema,
+})
+
+export const wsMessageSchema = z.discriminatedUnion('type', [
+  wsPositionMessageSchema,
+  wsHeartbeatMessageSchema,
+])
+
+export type WsPositionMessage = z.infer<typeof wsPositionMessageSchema>
+export type WsHeartbeatMessage = z.infer<typeof wsHeartbeatMessageSchema>
+export type WsMessage = z.infer<typeof wsMessageSchema>

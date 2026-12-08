@@ -87,6 +87,27 @@ The agent updates this file after finishing each milestone. Work in order; do no
   - M4.3: Live `FleetDataSource` implementation wiring `restClient` + WebSocket client + `DATA_SOURCE_MODE` config switch and `server_time` clock offset.
   - M4.4: 120-bus testing with the standalone `simulator/`.
 
+#### M4.2 — WebSocket Client, Reconnection and Feed Reliability
+- **Completed**:
+  - Added `WS_TELEMETRY_PATH` and `buildWebSocketUrl` in `web/src/services/apiConfig.ts` (`http:`/`https:` -> `ws:`/`wss:`, relative URL fallback via `location`).
+  - Added `wsPositionMessageSchema`, `wsHeartbeatMessageSchema`, and `wsMessageSchema` in `web/src/types/telemetry.ts`, reusing `telemetryReadingSchema` and `serverTimeSchema`.
+  - Implemented `web/src/services/wsClient.ts` (`createWsClient`, `RECONNECT_BACKOFF_MS`, `WsConnectionState`, `WsDiagnostics`):
+    - Single active socket per client with epoch-based stale-callback guarding.
+    - Exponential backoff (`1s, 2s, 4s, 8s, 16s`, capped at `30s`), reset on recovery, and no retry on intentional disconnect/dispose.
+    - REST snapshot recovery on open/reconnect via `restClient.getLatestPositions`, bounded buffering (`maxBufferSize: 500`) during snapshot load with controlled recovery on overflow, and cancellation of obsolete snapshot requests on close.
+    - 30-second feed inactivity watchdog (`feedStale` / `onFeedWarningChange`) separate from vehicle GPS/offline status and socket connection state.
+  - Added `web/tests/wsClient.test.ts` (11 Vitest tests with `MockWebSocket` and fake timers; total suite: 9 files, 51 tests passing).
+- **Files created/modified**:
+  - Created: `web/src/services/wsClient.ts`, `web/tests/wsClient.test.ts`
+  - Modified: `web/src/services/apiConfig.ts`, `web/src/types/telemetry.ts`, `docs/PROGRESS.md`
+- **Remaining API contract ambiguities**:
+  - WebSocket URL `/ws/telemetry` and message envelopes are marked `[CONFIRM]` in `API-CONTRACT.md` section 4.
+  - Whether the backend actually sends `heartbeat` frames is an open question; the 30s watchdog therefore raises a feed warning without disconnecting the socket.
+  - `position.data` references `positions[]`, whose example omits `schema_version`; `telemetryReadingSchema` keeps `schema_version` required per section 1.
+- **Remaining integration requirements**:
+  - M4.3: Live `FleetDataSource` implementation connecting `restClient` + `wsClient` + `server_time` clock offset to the dashboard via `DATA_SOURCE_MODE`.
+  - M4.4: 120-bus testing with standalone `simulator/`.
+
 ### M5 — MVP hardening
 - [ ] Run acceptance checks (below)
 - [ ] 30-minute run with no visible slowdown or memory growth
