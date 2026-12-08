@@ -55,11 +55,37 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] Live stats inside popover (readings/sec, dropped counters, bus count)
 - [x] Vitest tests for bus scaling and reset + 120-bus responsiveness check
 
+### M3.7 — Alerts
+- [x] Pure alert detection module (`src/utils/alerts.ts`) with transition rules, 60s cooldown, and disabled overspeed config
+- [x] Vitest tests for transitions, no repeats, cooldown, recovery, overspeed disabled, and no first-eval alerts
+- [x] Store alerts (newest first, cap 100, unread count) and grouped/capped toasts
+- [x] Header bell button with unread badge and accessible alerts popover
+- [x] Bottom-left auto-dismissing toasts for stale/offline alerts
+
 ### M4 — Live backend integration
 - [ ] REST client: `/api/positions/latest`, `/api/buses`
 - [ ] WebSocket client with backoff reconnect and snapshot reload
 - [ ] Live/mock switch via config
 - [ ] Test with standalone simulator at 120 buses
+
+#### M4.1 — REST API Client and Response Validation
+- **Completed**:
+  - Added `VITE_API_BASE_URL` configuration in `web/.env.example` and `web/src/services/apiConfig.ts` (`getApiBaseUrl`, `buildApiUrl`, `DEFAULT_REQUEST_TIMEOUT_MS`), keeping mock mode as default with zero secrets.
+  - Extended `web/src/types/telemetry.ts` with `serverTimeSchema`, `busMetadataSchema`, `busMetadataListSchema`, `positionsSnapshotEnvelopeSchema`, and `LatestPositionsSnapshot`.
+  - Implemented `web/src/services/restClient.ts` (`createRestClient`, `ApiClientError`) using native `fetch` and `AbortController` for `GET /api/health`, `GET /api/buses`, and `GET /api/positions/latest`, with timeout, cancellation, HTTP/network/JSON/validation error handling, and per-entry snapshot validation.
+  - Added `web/tests/restClient.test.ts` (11 Vitest tests with mocked `fetch`; total suite: 8 files, 40 tests passing).
+- **Files created/modified**:
+  - Created: `web/.env.example`, `web/src/services/apiConfig.ts`, `web/src/services/restClient.ts`, `web/tests/restClient.test.ts`
+  - Modified: `web/src/types/telemetry.ts`, `docs/PROGRESS.md`
+- **API contract ambiguities**:
+  - `GET /api/positions/latest` example item omits `schema_version` even though Section 1 lists `schema_version` as required; `telemetryReadingSchema` keeps `schema_version` required per Section 1 (needs backend confirmation).
+  - `GET /api/buses` specifies an item shape without explicitly stating whether the response is a bare JSON array (`BusMetadata[]`) or an envelope; client validates a bare JSON array.
+  - `GET /api/health` does not specify a response body; client checks HTTP `response.ok` only.
+  - `fix_time` > 5 minutes in the future rejection (`[CONFIRM]` in Section 2) is not yet enforced client-side pending backend/GNSS clock confirmation.
+- **Remaining integration requirements**:
+  - M4.2: WebSocket client (`/ws/telemetry`) with exponential backoff reconnect and snapshot reload.
+  - M4.3: Live `FleetDataSource` implementation wiring `restClient` + WebSocket client + `DATA_SOURCE_MODE` config switch and `server_time` clock offset.
+  - M4.4: 120-bus testing with the standalone `simulator/`.
 
 ### M5 — MVP hardening
 - [ ] Run acceptance checks (below)

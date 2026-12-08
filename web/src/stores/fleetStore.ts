@@ -1,12 +1,26 @@
 import { create } from 'zustand'
 import type { ConnectionStatus, FleetRoute } from '../services/FleetDataSource'
 import type { TelemetryReading } from '../types/telemetry'
+import {
+  evaluateAlertTransitions,
+  MAX_ALERTS,
+  type FleetAlert,
+} from '../utils/alerts'
 import type { BusStatus } from '../utils/status'
 import { evaluateIngest, type IngestCounters } from './ingestRules'
 
 export const MAX_TRAIL_POINTS = 30
+export const MAX_TOASTS = 3
+export const TOAST_TTL_MS = 6000
 
 export type TrailPoint = [number, number]
+
+export interface FleetToast {
+  id: string
+  type: 'stale' | 'offline'
+  message: string
+  createdAt: number
+}
 
 const INITIAL_COUNTERS: IngestCounters = {
   accepted: 0,
@@ -16,6 +30,47 @@ const INITIAL_COUNTERS: IngestCounters = {
   gpsInvalid: 0,
 }
 
+function buildToastsFromAlerts(
+  alerts: FleetAlert[],
+  nowMs: number,
+): FleetToast[] {
+  const toastAlerts = alerts.filter(
+    (a): a is FleetAlert & { type: 'stale' | 'offline' } =>
+      a.type === 'stale' || a.type === 'offline',
+  )
+
+  if (toastAlerts.length === 0) {
+    return []
+  }
+
+  if (toastAlerts.length > MAX_TOASTS) {
+    const allOffline = toastAlerts.every((a) => a.type === 'offline')
+    const allStale = toastAlerts.every((a) => a.type === 'stale')
+    const type: 'stale' | 'offline' = allStale ? 'stale' : 'offline'
+    const message = allOffline
+      ? `${toastAlerts.length} buses went offline`
+      : allStale
+        ? `${toastAlerts.length} buses lost GPS fix`
+        : `${toastAlerts.length} buses went stale/offline`
+
+    return [
+      {
+        id: `burst-${type}-${nowMs}`,
+        type,
+        message,
+        createdAt: nowMs,
+      },
+    ]
+  }
+
+  return toastAlerts.map((a) => ({
+    id: `toast-${a.id}`,
+    type: a.type,
+    message: a.message,
+    createdAt: nowMs,
+  }))
+}
+
 interface FleetState {
   buses: Record<string, TelemetryReading>
   busRoutes: Record<string, string>
@@ -23,12 +78,22 @@ interface FleetState {
   routes: FleetRoute[]
   trails: Record<string, TrailPoint[]>
   counters: IngestCounters
+  alerts: FleetAlert[]
+  toasts: FleetToast[]
+  lastStatusByBus: Record<string, BusStatus>
+  lastAlertAtByKey: Record<string, number>
   connectionStatus: ConnectionStatus
   serverOffsetMs: number
   selectedBusId: string | null
   followBus: boolean
   statusFilter: BusStatus | null
   ingestReading: (raw: unknown) => void
+  evaluateAlerts: (nowMs: number) => void
+  markAlertRead: (alertId: string) => void
+  markAllAlertsRead: () => void
+  clearAlerts: () => void
+  dismissToast: (toastId: string) => void
+  pruneExpiredToasts: (nowMs: number) => void
   setBusRoutes: (routes: Record<string, string>) => void
   setBusRouteIds: (routeIds: Record<string, string>) => void
   setRoutes: (routes: FleetRoute[]) => void
@@ -48,6 +113,10 @@ export const useFleetStore = create<FleetState>((set) => ({
   routes: [],
   trails: {},
   counters: { ...INITIAL_COUNTERS },
+  alerts: [],
+  toasts: [],
+  lastStatusByBus: {},
+  lastAlertAtByKey: {},
   connectionStatus: 'mock',
   serverOffsetMs: 0,
   selectedBusId: null,
@@ -123,6 +192,73 @@ export const useFleetStore = create<FleetState>((set) => ({
     })
   },
 
+  evaluateAlerts: (nowMs) =>
+    set((state) => {
+      const { alerts: newAlerts, nextStatuses, nextLastAlertAtByKey } =
+        evaluateAlertTransitions({
+          buses: state.buses,
+          busRoutes: state.busRoutes,
+          prevStatuses: state.lastStatusByBus,
+          lastAlertAtByKey: state.lastAlertAtByKey,
+          nowMs,
+          serverOffsetMs: state.serverOffsetMs,
+        })
+
+      if (newAlerts.length === 0) {
+        return {
+          lastStatusByBus: nextStatuses,
+          lastAlertAtByKey: nextLastAlertAtByKey,
+        }
+      }
+
+      const combinedAlerts = [...newAlerts.reverse(), ...state.alerts].slice(
+        0,
+        MAX_ALERTS,
+      )
+      const newToasts = buildToastsFromAlerts(newAlerts, nowMs)
+      const combinedToasts = [...newToasts, ...state.toasts].slice(
+        0,
+        MAX_TOASTS,
+      )
+
+      return {
+        alerts: combinedAlerts,
+        toasts: combinedToasts,
+        lastStatusByBus: nextStatuses,
+        lastAlertAtByKey: nextLastAlertAtByKey,
+      }
+    }),
+
+  markAlertRead: (alertId) =>
+    set((state) => ({
+      alerts: state.alerts.map((a) =>
+        a.id === alertId ? { ...a, read: true } : a,
+      ),
+    })),
+
+  markAllAlertsRead: () =>
+    set((state) => ({
+      alerts: state.alerts.map((a) => (a.read ? a : { ...a, read: true })),
+    })),
+
+  clearAlerts: () => set({ alerts: [] }),
+
+  dismissToast: (toastId) =>
+    set((state) => ({
+      toasts: state.toasts.filter((t) => t.id !== toastId),
+    })),
+
+  pruneExpiredToasts: (nowMs) =>
+    set((state) => {
+      if (state.toasts.length === 0) {
+        return state
+      }
+      const kept = state.toasts.filter(
+        (t) => nowMs - t.createdAt < TOAST_TTL_MS,
+      )
+      return kept.length === state.toasts.length ? state : { toasts: kept }
+    }),
+
   setBusRoutes: (busRoutes) => set({ busRoutes }),
 
   setBusRouteIds: (busRouteIds) => set({ busRouteIds }),
@@ -153,12 +289,29 @@ export const useFleetStore = create<FleetState>((set) => ({
         }
       }
 
+      const nextStatuses: Record<string, BusStatus> = {}
+      for (const [id, status] of Object.entries(state.lastStatusByBus)) {
+        if (keepIds.has(id)) {
+          nextStatuses[id] = status
+        }
+      }
+
+      const nextLastAlertAtByKey: Record<string, number> = {}
+      for (const [key, ts] of Object.entries(state.lastAlertAtByKey)) {
+        const busId = key.split(':')[0]
+        if (keepIds.has(busId)) {
+          nextLastAlertAtByKey[key] = ts
+        }
+      }
+
       const selectedStillExists =
         state.selectedBusId !== null && keepIds.has(state.selectedBusId)
 
       return {
         buses: nextBuses,
         trails: nextTrails,
+        lastStatusByBus: nextStatuses,
+        lastAlertAtByKey: nextLastAlertAtByKey,
         selectedBusId: selectedStillExists ? state.selectedBusId : null,
         followBus: selectedStillExists ? state.followBus : false,
       }
@@ -179,6 +332,10 @@ export const useFleetStore = create<FleetState>((set) => ({
       buses: {},
       trails: {},
       counters: { ...INITIAL_COUNTERS },
+      alerts: [],
+      toasts: [],
+      lastStatusByBus: {},
+      lastAlertAtByKey: {},
       selectedBusId: null,
       followBus: false,
       statusFilter: null,

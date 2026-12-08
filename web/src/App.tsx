@@ -1,4 +1,6 @@
 import { useEffect } from 'react'
+import { AlertsBell } from './components/AlertsBell'
+import { AlertToasts } from './components/AlertToasts'
 import { ConnectionIndicator } from './components/ConnectionIndicator'
 import { Card } from './components/ui/Card'
 import { BusList } from './features/fleet/BusList'
@@ -61,6 +63,13 @@ export function App() {
     }
   }, [])
 
+  // Re-evaluate alert transitions and prune expired toasts on the 1s clock
+  useEffect(() => {
+    const store = useFleetStore.getState()
+    store.evaluateAlerts(nowMs)
+    store.pruneExpiredToasts(nowMs)
+  }, [nowMs, buses])
+
   const counts: Record<'total' | BusStatus, number> = {
     total: 0,
     moving: 0,
@@ -96,10 +105,13 @@ export function App() {
         <h1 className="text-lg font-semibold text-brand-primary">
           SJIT Smart Fleet
         </h1>
-        <ConnectionIndicator
-          status={connectionStatus}
-          isMockMode={DATA_SOURCE_MODE === 'mock'}
-        />
+        <div className="flex items-center gap-2">
+          <AlertsBell nowMs={nowMs} />
+          <ConnectionIndicator
+            status={connectionStatus}
+            isMockMode={DATA_SOURCE_MODE === 'mock'}
+          />
+        </div>
       </header>
 
       <div className="flex flex-1 flex-col gap-3 p-3 sm:p-4 lg:min-h-0">
@@ -142,6 +154,7 @@ export function App() {
           </div>
         </main>
       </div>
+      <AlertToasts />
     </div>
   )
 }
