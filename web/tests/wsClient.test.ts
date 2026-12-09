@@ -503,6 +503,68 @@ describe('wsClient', () => {
     expect(client2.getState()).toBe('disconnected')
     expect(client2.getDiagnostics().reconnectAttempts).toBe(0)
 
+    // bfcache restoration (pageshow with persisted: true) reconnects cleanly
+    listeners.get('pageshow')?.({ persisted: true } as unknown as never)
+    expect(sockets).toHaveLength(3)
+    expect(client2.getState()).toBe('connecting')
+    sockets[2].open()
+    expect(client2.getState()).toBe('connected')
+
+    client2.dispose()
     vi.unstubAllGlobals()
+  })
+
+  it('handles synchronized 120-message burst during snapshot recovery without dropping', async () => {
+    const sockets: MockWebSocket[] = []
+    const received: TelemetryReading[] = []
+
+    let resolveSnapshot: (s: LatestPositionsSnapshot) => void = () => {}
+    const restClient = {
+      getLatestPositions: vi.fn(
+        () =>
+          new Promise<LatestPositionsSnapshot>((resolve) => {
+            resolveSnapshot = resolve
+          }),
+      ),
+    }
+
+    const client = createWsClient({
+      url: 'ws://localhost:8080/ws/telemetry',
+      restClient,
+      maxBufferSize: 500,
+      createWebSocket: (u) => {
+        const ws = new MockWebSocket(u)
+        sockets.push(ws)
+        return ws
+      },
+      onPosition: (r) => received.push(r),
+    })
+
+    client.connect()
+    sockets[0].open()
+
+    for (let i = 1; i <= 120; i += 1) {
+      const busId = `BUS_${String(i).padStart(3, '0')}`
+      sockets[0].receive({
+        type: 'position',
+        data: { ...VALID_READING, bus_id: busId, device_id: `DEV_${i}`, sequence: i },
+      })
+    }
+
+    expect(received).toHaveLength(0)
+
+    resolveSnapshot({
+      server_time: '2026-12-08T04:30:05Z',
+      serverTimeMs: Date.parse('2026-12-08T04:30:05Z'),
+      positions: [],
+      rejectedCount: 0,
+    })
+
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(received).toHaveLength(120)
+    expect(client.getDiagnostics().bufferedOverflowCount).toBe(0)
+    client.dispose()
   })
 })

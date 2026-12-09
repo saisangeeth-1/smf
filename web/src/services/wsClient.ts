@@ -96,6 +96,7 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
   let socket: WebSocketLike | null = null
   let epoch = 0
   let intentionalClose = false
+  let closedByPageHide = false
   let disposed = false
 
   let reconnectAttempt = 0
@@ -331,18 +332,37 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
   }
 
   function handlePageHide(): void {
+    if (disposed || intentionalClose) {
+      return
+    }
+    closedByPageHide = true
     disconnect()
   }
 
-  function attachPageHide(): void {
-    if (typeof window !== 'undefined') {
-      window.addEventListener('pagehide', handlePageHide)
+  function handlePageShow(event: { persisted?: boolean }): void {
+    if (disposed) {
+      return
+    }
+    if (event.persisted || closedByPageHide) {
+      closedByPageHide = false
+      if (socket === null && state === 'disconnected') {
+        intentionalClose = false
+        openSocket(false)
+      }
     }
   }
 
-  function detachPageHide(): void {
+  function attachPageLifecycle(): void {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', handlePageHide)
+      window.addEventListener('pageshow', handlePageShow as EventListener)
+    }
+  }
+
+  function detachPageLifecycle(): void {
     if (typeof window !== 'undefined') {
       window.removeEventListener('pagehide', handlePageHide)
+      window.removeEventListener('pageshow', handlePageShow as EventListener)
     }
   }
 
@@ -358,7 +378,7 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
 
     const ws = createWebSocket(url)
     socket = ws
-    attachPageHide()
+    attachPageLifecycle()
 
     ws.onopen = () => {
       if (activeEpoch !== epoch || socket !== ws || disposed) {
@@ -402,7 +422,9 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
     reconnectAttempt = 0
     clearReconnectTimer()
     clearWatchdogTimer()
-    detachPageHide()
+    if (!closedByPageHide) {
+      detachPageLifecycle()
+    }
     setFeedStale(false)
     abortSnapshotRecovery()
 
@@ -425,6 +447,7 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
       if (disposed || socket !== null) {
         return
       }
+      closedByPageHide = false
       intentionalClose = false
       openSocket(false)
     },
@@ -433,6 +456,8 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
 
     dispose() {
       disposed = true
+      closedByPageHide = false
+      detachPageLifecycle()
       disconnect()
       callbacks = {}
     },

@@ -133,4 +133,45 @@ describe('ingestRules and fleetStore', () => {
     useFleetStore.getState().ingestReading({ bus_id: 'BUS_001' })
     expect(useFleetStore.getState().counters.invalid).toBe(1)
   })
+
+  it('recovers coordinates and trail updates once gps_valid returns true', () => {
+    const { ingestReading } = useFleetStore.getState()
+    ingestReading(makeReading(10, { latitude: 12.91, longitude: 80.21 }))
+    ingestReading(
+      makeReading(11, {
+        gps_valid: false,
+        latitude: 13.05,
+        longitude: 80.35,
+      }),
+    )
+    expect(useFleetStore.getState().trails['BUS_001']).toHaveLength(1)
+
+    ingestReading(
+      makeReading(12, {
+        gps_valid: true,
+        latitude: 12.92,
+        longitude: 80.22,
+      }),
+    )
+    const state = useFleetStore.getState()
+    expect(state.buses['BUS_001'].gps_valid).toBe(true)
+    expect(state.buses['BUS_001'].latitude).toBe(12.92)
+    expect(state.trails['BUS_001']).toHaveLength(2)
+  })
+
+  it('treats exact device_id + sequence reuse with newer fix_time as duplicate per current contract', () => {
+    const { ingestReading } = useFleetStore.getState()
+    ingestReading(makeReading(1))
+    ingestReading(
+      makeReading(1, {
+        fix_time: new Date(BASE_TIME + 20 * 5000).toISOString(),
+        received_at: new Date(BASE_TIME + 20 * 5000).toISOString(),
+        latitude: 12.99,
+      }),
+    )
+
+    const state = useFleetStore.getState()
+    expect(state.counters.duplicate).toBe(1)
+    expect(state.buses['BUS_001'].latitude).toBe(12.9 + 5000 * 0.0005 / 5000)
+  })
 })

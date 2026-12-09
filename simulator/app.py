@@ -87,13 +87,14 @@ def create_app(simulator: FleetSimulator | None = None) -> FastAPI:
                 if sim.faults.ws_disconnection and manager.client_count > 0:
                     await manager.disconnect_all(code=1011, reason="Simulated ws_disconnection fault")
 
-                emitted = sim.step(now_mono)
-                for reading in emitted:
-                    manager.broadcast({"type": "position", "data": reading})
+                if not sim.faults.feed_silence:
+                    emitted = sim.step(now_mono)
+                    for reading in emitted:
+                        manager.broadcast({"type": "position", "data": reading})
 
-                if now_mono - last_heartbeat >= HEARTBEAT_INTERVAL_SECONDS:
-                    last_heartbeat = now_mono
-                    manager.broadcast({"type": "heartbeat", "server_time": utc_now_iso()})
+                    if now_mono - last_heartbeat >= HEARTBEAT_INTERVAL_SECONDS:
+                        last_heartbeat = now_mono
+                        manager.broadcast({"type": "heartbeat", "server_time": utc_now_iso()})
 
                 try:
                     await asyncio.wait_for(stop_event.wait(), timeout=TICK_INTERVAL_SECONDS)
@@ -238,6 +239,16 @@ def create_app(simulator: FleetSimulator | None = None) -> FastAPI:
     async def drop_ws_clients() -> dict[str, int]:
         dropped = await manager.disconnect_all(code=1011, reason="Manual WS drop")
         return {"dropped": dropped}
+
+    @application.post("/sim/burst")
+    async def trigger_sync_burst() -> dict[str, int]:
+        now_mono = time.monotonic()
+        for bus in sim.buses.values():
+            bus.next_emit_monotonic = now_mono
+        emitted = sim.step(now_mono)
+        for reading in emitted:
+            manager.broadcast({"type": "position", "data": reading})
+        return {"emitted": len(emitted)}
 
     return application
 

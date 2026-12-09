@@ -151,6 +151,19 @@ The agent updates this file after finishing each milestone. Work in order; do no
   - `GET /api/health` body shape is unspecified in `API-CONTRACT.md`; simulator returns `{ status, bus_count, ws_clients, server_time }`.
   - `LiveFleetDataSource.getRoutes()` returns `[]` in MVP (planned route geometry is After MVP), so live mode renders buses without route polylines.
 
+#### M4.5 — External Fleet Stress Testing and Fault Recovery
+- **Completed**:
+  - Added bfcache `pageshow` reconnection in `web/src/services/wsClient.ts` so navigating Back/Forward after `pagehide` cleanup restores the WebSocket connection cleanly.
+  - Added test-only fault controls in `simulator/models.py` and `simulator/app.py`: `feed_silence` (suppresses broadcasts/heartbeats for >30s feed-stale testing) and `POST /sim/burst` (synchronized 120-message burst).
+  - Ran 10-minute (600.04s) sustained 120-bus load measurement on `127.0.0.1:8089`: `14,452` emitted/accepted (`0` rejected), `14,401` WS positions delivered (`24.000/s`), `60` heartbeats, `120` buses maintained, `1.2%` avg CPU (`7.219s` CPU time), private memory `39.10 MB -> 39.21 MB`.
+  - Verified live browser fault recovery & lifecycle (`http://localhost:4173/` -> `http://127.0.0.1:8089`): forced WS drop recovery (`1.61s`), temporary `503` snapshot failure retry & recovery (`3.58s`, no mock fallback), slow 1.5s snapshot + 120-bus burst (`2.56s`), >30s `feed_silence` `Feed stale` warning & recovery, MapLibre canvas stability (`detached: false`), and back/forward navigation (`ws_clients === 1`).
+  - Added regression tests in `simulator/tests/test_stress_and_faults.py` (total `16` pytest tests passing), `web/tests/wsClient.test.ts`, and `web/tests/ingestRules.test.ts` (total `60` Vitest tests passing across `10` files).
+- **Files created/modified**:
+  - Created: `simulator/tests/test_stress_and_faults.py`
+  - Modified: `simulator/models.py`, `simulator/app.py`, `web/src/services/wsClient.ts`, `web/tests/wsClient.test.ts`, `web/tests/ingestRules.test.ts`, `docs/PROGRESS.md`
+- **Contract-level ambiguity confirmed**:
+  - Reusing the exact same `sequence` (e.g., `1 -> 1` on device reboot) with a strictly newer `fix_time` is rejected as `duplicate` by both `evaluateIngest` and `FleetSimulator.ingest_reading` because `API-CONTRACT.md` section 2 specifies `Duplicate (device_id + sequence) -> ignore` without comparing `fix_time`. Requires backend/embedded sign-off before changing.
+
 ### M5 — MVP hardening
 - [ ] Run acceptance checks (below)
 - [ ] 30-minute run with no visible slowdown or memory growth

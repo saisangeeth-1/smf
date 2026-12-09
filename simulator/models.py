@@ -60,6 +60,7 @@ class FaultConfig(BaseModel):
     snapshot_failure: bool = False
     snapshot_delay_ms: int = Field(default=0, ge=0, le=30000)
     sequence_reset: bool = False
+    feed_silence: bool = False
 
 
 class SimulatorConfigUpdate(BaseModel):
