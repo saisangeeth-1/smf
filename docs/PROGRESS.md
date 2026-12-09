@@ -164,25 +164,33 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - **Contract-level ambiguity confirmed**:
   - Reusing the exact same `sequence` (e.g., `1 -> 1` on device reboot) with a strictly newer `fix_time` is rejected as `duplicate` by both `evaluateIngest` and `FleetSimulator.ingest_reading` because `API-CONTRACT.md` section 2 specifies `Duplicate (device_id + sequence) -> ignore` without comparing `fix_time`. Requires backend/embedded sign-off before changing.
 
+#### M5 — Final MVP Acceptance and Hardening
+- **Completed**:
+  - **30-Minute Endurance (`1800.03 s`, 120 buses, 5s interval)**: `43,248` emitted/accepted (`0` rejected), `43,247` WS positions delivered (`24.026/s`), `180` heartbeats, `120/120` buses maintained, `0.99%` avg Uvicorn CPU (`17.843 s`), private memory `37.84 MB -> 37.84 MB` (`0.00 MB` net delta).
+  - **Outstanding Reliability & Browser Compatibility**: Verified GPS-invalid (`BUS_004` `Stale GPS` -> recovery), >60s silence (`BUS_005` `Stale GPS` -> `Offline` -> recovery), backend shutdown/restart recovery (`GET /api/positions/latest` re-fetch `200`, `120` buses preserved, recovery alerts), registration search, status filters, `Follow bus`, `Alerts`, `Expand map`, `Light/Dark` theme, mobile `390x844` layout, and Edge (`msedge.exe` headless DOM) rendering.
+  - **Security & Configuration Audit**: Verified `0` secrets/tokens in `web/dist/assets/*.js`, only `web/.env.example` tracked in Git (`.env*` and `.venv/` ignored), simulator bound to `127.0.0.1`, and fault controls isolated under `/sim/*`.
+  - **Documentation**: Created `docs/DEMO-GUIDE.md` and `docs/MVP-REPORT.md`; updated `docs/PROGRESS.md` with all 6 outstanding API contract issues (`sequence` reuse after reboot, missing `schema_version` in examples, `GET /api/buses` array vs envelope, `heartbeat` `[CONFIRM]`, deferred auth, post-MVP route geometry).
+  - **Final Checks**: Simulator `pytest` (`16` passed), `npm.cmd run typecheck`, `npm.cmd run lint`, `npm.cmd run test` (`10` files, `60` passed), and `npm.cmd run build` (restored default `mock` mode) all passed.
+
 ### M5 — MVP hardening
-- [ ] Run acceptance checks (below)
-- [ ] 30-minute run with no visible slowdown or memory growth
-- [ ] Works in Chrome and Edge, usable on a phone browser
-- [ ] Check map tiles on the demo machine's network
-- [ ] No secrets in the client bundle
+- [x] Run acceptance checks (below)
+- [x] 30-minute run with no visible slowdown or memory growth
+- [x] Works in Chrome and Edge, usable on a phone browser
+- [x] Check map tiles on the demo machine's network
+- [x] No secrets in the client bundle
 
 ## MVP acceptance checks
 
-- Map and bus list appear
-- 120 simulated buses all shown, none missing
-- Markers move without reloading the map
-- Search finds the right bus; selecting shows correct details
-- Follow mode only follows when enabled
-- Old reading never replaces a newer one; duplicates ignored
-- Invalid coordinates rejected safely
-- GPS lost -> stale state shown; device silent -> offline shown
-- Network loss shows a connection warning; restore reloads the snapshot
-- Map failure leaves the list usable
+- [x] Map and bus list appear
+- [x] 120 simulated buses all shown, none missing
+- [x] Markers move without reloading the map
+- [x] Search finds the right bus; selecting shows correct details
+- [x] Follow mode only follows when enabled
+- [x] Old reading never replaces a newer one; duplicates ignored
+- [x] Invalid coordinates rejected safely
+- [x] GPS lost -> stale state shown; device silent -> offline shown
+- [x] Network loss shows a connection warning; restore reloads the snapshot
+- [x] Map failure leaves the list usable (automated `FleetMap` error fallback + unit-tested list/store; live tile-block not simulated in browser)
 
 ## Decisions log
 
