@@ -33,6 +33,44 @@ services:
       start_period: 15s
     restart: unless-stopped
 
+  mosquitto:
+    image: eclipse-mosquitto:2.0.20
+    container_name: sjit-fleet-mosquitto
+    environment:
+      MQTT_USER: ${MQTT_USER:-sjit_ingest}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-sjit_mqtt_dev}
+      MQTT_PUBLISHER_USER: ${MQTT_PUBLISHER_USER:-sjit_sim}
+      MQTT_PUBLISHER_PASSWORD: ${MQTT_PUBLISHER_PASSWORD:-sjit_sim_dev}
+    command:
+      - "sh"
+      - "-c"
+      - >
+        rm -f /tmp/mosquitto_pwfile &&
+        mosquitto_passwd -b -c /tmp/mosquitto_pwfile "$${MQTT_USER}" "$${MQTT_PASSWORD}" &&
+        mosquitto_passwd -b /tmp/mosquitto_pwfile "$${MQTT_PUBLISHER_USER}" "$${MQTT_PUBLISHER_PASSWORD}" &&
+        chown 1883:1883 /tmp/mosquitto_pwfile &&
+        chmod 600 /tmp/mosquitto_pwfile &&
+        exec /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf
+    ports:
+      - "127.0.0.1:${MQTT_PORT:-1883}:1883"
+    volumes:
+      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+    networks:
+      - sjit_fleet_net
+    mem_limit: 128m
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mosquitto_sub -h 127.0.0.1 -p 1883 -u \"$${MQTT_USER}\" -P \"$${MQTT_PASSWORD}\" -t '$$SYS/broker/version' -C 1 -W 3 >/dev/null 2>&1 || exit 1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
   backend:
     build:
       context: ./backend
@@ -50,8 +88,16 @@ services:
       DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
       DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}
       DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-10}
+      MQTT_HOST: ${MQTT_HOST:-mosquitto}
+      MQTT_PORT: ${MQTT_PORT:-1883}
+      MQTT_USER: ${MQTT_USER:-sjit_ingest}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-sjit_mqtt_dev}
+      MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX:-sjit/fleet}
+      INGEST_QUEUE_MAXSIZE: ${INGEST_QUEUE_MAXSIZE:-2000}
     depends_on:
       postgres:
+        condition: service_healthy
+      mosquitto:
         condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
@@ -99,4 +145,5 @@ networks:
 
 volumes:
   postgres_data:
+  mosquitto_data:
   pgadmin_data:

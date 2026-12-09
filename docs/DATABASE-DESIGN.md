@@ -81,7 +81,8 @@ buses (1) ────── (1) devices
 ## 4. PostGIS Usage & Coordinate Consistency
 
 - `location` uses `GEOGRAPHY(POINT, 4326)` for meter-accurate spatial distance calculations.
-- SQLAlchemy `before_insert` / `before_update` event listeners populate `location` from `POINT(longitude latitude)` (`SRID=4326`), ensuring `latitude`/`longitude` and `location` never diverge.
+- ORM models use SQLAlchemy `before_insert` / `before_update` event listeners to populate `location` from `POINT(longitude latitude)` (`SRID=4326`).
+- Core SQL bulk/upsert paths in `TelemetryIngestor` (`insert(TelemetryHistory)` and `pg_insert(LatestPosition).on_conflict_do_update(...)`) bypass ORM listeners, so they explicitly pass `make_point_wkt(longitude, latitude)` (`WKTElement`) to keep `latitude`/`longitude` and `location` consistent across both ORM and Core SQL writes.
 
 ---
 

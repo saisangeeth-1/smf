@@ -19,7 +19,7 @@ from app.main import create_app  # noqa: E402
 
 def test_health_endpoint_ok_and_degraded_and_docs() -> None:
     app = create_app(Settings(_env_file=None, environment="test"))
-    with patch("app.main.check_db_health", new=AsyncMock(return_value=(True, "ok"))):
+    with patch("app.api.routes.check_db_health", new=AsyncMock(return_value=(True, "ok"))):
         with TestClient(app) as client:
             response = client.get("/api/health")
             assert response.status_code == 200
@@ -38,7 +38,7 @@ def test_health_endpoint_ok_and_degraded_and_docs() -> None:
             assert docs.status_code == 200
 
     with patch(
-        "app.main.check_db_health",
+        "app.api.routes.check_db_health",
         new=AsyncMock(return_value=(False, "unavailable")),
     ):
         with TestClient(app) as client:

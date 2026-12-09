@@ -47,6 +47,15 @@ class Settings(BaseSettings):
     db_pool_timeout: int = Field(default=10, ge=1, le=120)
     db_echo: bool = False
 
+    # MQTT & Ingestion settings
+    mqtt_host: str = Field(default="mosquitto", min_length=1)
+    mqtt_port: int = Field(default=1883, ge=1, le=65535)
+    mqtt_user: str = Field(default="sjit_ingest", min_length=1)
+    mqtt_password: str = Field(default="sjit_mqtt_dev", min_length=1)
+    mqtt_topic_prefix: str = Field(default="sjit/fleet", min_length=1)
+    mqtt_keepalive_s: int = Field(default=60, ge=5, le=300)
+    ingest_queue_maxsize: int = Field(default=2000, ge=10, le=50000)
+
     @field_validator("log_level", mode="before")
     @classmethod
     def normalize_log_level(cls, value: object) -> object:

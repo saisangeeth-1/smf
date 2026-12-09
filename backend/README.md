@@ -2,7 +2,7 @@
 
 FastAPI + Uvicorn + SQLAlchemy 2.0 (async) + Psycopg 3 + Alembic + PostgreSQL/PostGIS backend for SJIT Smart Fleet Management.
 
-> **Milestone B1 scope:** PostgreSQL + PostGIS service, async SQLAlchemy engine/pool, Alembic migrations (`buses`, `devices`, `telemetry_history`, `latest_positions`), idempotent development seed (`120` buses/devices), `/api/health` readiness check, and optional `pgadmin` `tools` profile. MQTT ingestion is not implemented yet (`mqtt: "not_configured"`).
+> **Milestones B0–B5 scope:** PostgreSQL + PostGIS, Eclipse Mosquitto (authenticated QoS 1), async `TelemetryIngestor`, REST endpoints (`/api/health`, `/api/buses`, `/api/buses/{bus_id}`, `/api/positions/latest`), and `/ws/telemetry` WebSocket fanout. See `docs/BACKEND-INTEGRATION.md` for full end-to-end instructions.
 
 ## Windows PowerShell 5.1 — Docker Compose (Recommended)
 

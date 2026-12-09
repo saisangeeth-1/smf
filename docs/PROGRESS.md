@@ -207,6 +207,14 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] Created `docs/DATABASE-DESIGN.md`, updated `backend/README.md` and `docs/BACKEND-ROADMAP.md`
 - [x] Verified migrations (upgrade/downgrade/re-upgrade on disposable `sjit_fleet_test`), restart persistence, `pgadmin` profile + `docker stats`, backend `pytest` (`6` passed), simulator `pytest` (`16` passed), and frontend `typecheck`/`lint`/`vitest` (`60` passed)/`build`.
 
+### B2–B5 — Complete Local Backend Integration
+- [x] **B2 (MQTT)**: Added `eclipse-mosquitto:2.0.20` (`allow_anonymous false`, `127.0.0.1:1883`), `paho-mqtt==2.1.0` (`CallbackAPIVersion.VERSION2` + `loop.call_soon_threadsafe`), `sjit/fleet/{bus_id}/telemetry` topic validation, and `simulator/mqtt_publisher.py` (`1/10/30/60/120` buses)
+- [x] **B3 (Ingestion)**: Implemented `TelemetryIngestor` (`asyncio.Queue(maxsize=2000)`, Pydantic validation, `buses`/`devices` verification, isolated duplicate rule, out-of-order rejection, `gps_valid=false` coordinate preservation, Core SQL `telemetry_history` insert, atomic `latest_positions` upsert, `make_point_wkt` PostGIS consistency)
+- [x] **B4 (REST API)**: Implemented DB-backed `/api/health` (DB + MQTT readiness), `/api/buses`, `/api/buses/{bus_id}`, `/api/positions/latest` (with `schema_version`, no fabrication)
+- [x] **B5 (Live WebSocket)**: Implemented `/ws/telemetry` (`WsConnectionManager`, bounded per-client queues `maxsize=256`, committed-only `position` broadcasts, `10s` `heartbeat`, clean disconnect)
+- [x] **Integration Acceptance (140s @ 120 buses, 5s interval)**: `3,369` published (`24.06/s`), `3,369` received (`0` queue drops, `0` DB errors), `3,353` accepted & stored in `telemetry_history`, `120` unique buses in `latest_positions`, `9` duplicates + `7` invalid rejected, live React dashboard verified (`ws_clients: 1 -> 2 -> 0`, `0` console/network errors), anonymous MQTT rejected, `503` degraded health on Mosquitto stop, restart persistence verified (`3,353` / `120`), and `docs/BACKEND-INTEGRATION.md` created.
+- **MVP Crash-Recovery & Message-Loss Limitations**: MQTT QoS 1 acknowledges broker receipt to Mosquitto before async DB persistence completes; if the backend crashes or its bounded `2000`-item in-memory queue overflows during a DB outage, queued in-flight readings can be lost without a persistent dead-letter/WAL queue.
+
 ## Decisions log
 
 | Decision | Choice | Reason |
