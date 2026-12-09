@@ -25,29 +25,33 @@ const STATUS_STYLES: Record<
   mock: {
     label: 'Mock feed',
     className:
-      'bg-brand-primary/10 text-brand-primary border border-brand-primary/20',
+      'bg-slate-100 text-brand-text border border-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:border-slate-700',
     Icon: Radio,
   },
   connecting: {
     label: 'Connecting',
-    className: 'bg-slate-100 text-slate-700 border border-slate-200',
+    className:
+      'bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700',
     Icon: Loader2,
     spin: true,
   },
   connected: {
     label: 'Connected',
-    className: 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+    className:
+      'bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
     Icon: Wifi,
   },
   reconnecting: {
     label: 'Reconnecting',
-    className: 'bg-amber-50 text-amber-800 border border-amber-200',
+    className:
+      'bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
     Icon: RefreshCw,
     spin: true,
   },
   disconnected: {
     label: 'Disconnected',
-    className: 'bg-red-50 text-red-800 border border-red-200',
+    className:
+      'bg-red-50 text-red-800 border border-red-200 dark:bg-red-950/60 dark:text-red-300 dark:border-red-800',
     Icon: WifiOff,
   },
 }
@@ -89,7 +93,7 @@ export function ConnectionIndicator({
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors hover:bg-brand-primary/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent ${className}`}
+        className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors hover:bg-slate-200/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent dark:hover:bg-slate-700 ${className}`}
       >
         <Icon className="h-3.5 w-3.5" aria-hidden="true" />
         <span>{label}</span>

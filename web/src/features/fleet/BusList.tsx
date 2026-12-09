@@ -1,16 +1,16 @@
 import { Search } from 'lucide-react'
 import { memo, useMemo, useState } from 'react'
-import { Card } from '../../components/ui/Card'
 import { Input } from '../../components/ui/Input'
 import type { TelemetryReading } from '../../types/telemetry'
 import { formatRelativeAge } from '../../utils/format'
 import { computeBusStatus, type BusStatus } from '../../utils/status'
-import { BusStatusBadge } from './BusStatusBadge'
+import { STATUS_BADGE_META } from './statusMeta'
 
 interface BusListProps {
   buses: Record<string, TelemetryReading>
   busRoutes: Record<string, string>
   busRouteIds: Record<string, string>
+  busRegistrations: Record<string, string>
   routeColours: Record<string, string>
   selectedBusId: string | null
   statusFilter: BusStatus | null
@@ -21,52 +21,110 @@ interface BusListProps {
 
 interface BusListRowProps {
   busId: string
+  registration?: string
+  routeId?: string
   routeName: string
   routeColour?: string
   status: BusStatus
+  speedKmh: number
   lastSeen: string
   isSelected: boolean
   onSelect: (busId: string) => void
 }
 
+function getShortRouteCode(routeId?: string): string | null {
+  if (!routeId) {
+    return null
+  }
+  const match = routeId.match(/(\d+)$/)
+  if (match) {
+    return `R${match[1]}`
+  }
+  return routeId.slice(0, 4).toUpperCase()
+}
+
 const BusListRow = memo(function BusListRow({
   busId,
+  registration,
+  routeId,
   routeName,
   routeColour,
   status,
+  speedKmh,
   lastSeen,
   isSelected,
   onSelect,
 }: BusListRowProps) {
+  const statusMeta = STATUS_BADGE_META[status]
+  const routeCode = getShortRouteCode(routeId)
+
   return (
     <li>
       <button
         type="button"
         onClick={() => onSelect(busId)}
-        className={`w-full px-3 py-2.5 text-left transition-colors hover:bg-slate-50 ${
+        aria-current={isSelected ? 'true' : undefined}
+        className={`w-full px-3 py-2.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/70 ${
           isSelected
-            ? 'bg-brand-accent/8 ring-1 ring-inset ring-brand-accent/30'
+            ? 'bg-brand-accent/8 ring-1 ring-inset ring-brand-accent/40 dark:bg-blue-500/15 dark:ring-blue-400/40'
             : ''
         }`}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="text-sm font-semibold text-brand-text">
-            {busId}
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className={`h-2.5 w-2.5 shrink-0 rounded-full ${statusMeta.dotClass}`}
+              title={statusMeta.label}
+              aria-hidden="true"
+            />
+            <span className="truncate text-sm font-semibold text-brand-text dark:text-slate-100">
+              {busId}
+            </span>
+            {routeCode && (
+              <span
+                className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold leading-none"
+                style={{
+                  backgroundColor: routeColour
+                    ? `${routeColour}1A`
+                    : 'rgba(9, 86, 68, 0.1)',
+                  color: routeColour ?? '#095644',
+                }}
+              >
+                {routeCode}
+              </span>
+            )}
+          </div>
+
+          <span className="shrink-0 text-xs font-semibold tabular-nums text-brand-text dark:text-slate-100">
+            {Math.round(speedKmh)} km/h
           </span>
-          <BusStatusBadge status={status} />
         </div>
-        <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-500">
+
+        <div className="mt-1 flex items-center justify-between gap-2 pl-4 text-xs text-slate-500 dark:text-slate-400">
           <span className="flex min-w-0 items-center gap-1.5">
             {routeColour && (
               <span
-                className="h-2 w-2 shrink-0 rounded-full"
+                className="h-1.5 w-1.5 shrink-0 rounded-full"
                 style={{ backgroundColor: routeColour }}
                 aria-hidden="true"
               />
             )}
             <span className="truncate">{routeName}</span>
+            {registration && (
+              <span className="shrink-0 rounded bg-slate-100 px-1 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {registration}
+              </span>
+            )}
           </span>
-          <span className="shrink-0 tabular-nums">last seen {lastSeen}</span>
+          <span className="flex shrink-0 items-center gap-1.5 tabular-nums">
+            <span className="sr-only">{statusMeta.label}</span>
+            {status !== 'moving' && (
+              <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                {statusMeta.label} ·
+              </span>
+            )}
+            <span>{lastSeen}</span>
+          </span>
         </div>
       </button>
     </li>
@@ -77,6 +135,7 @@ export function BusList({
   buses,
   busRoutes,
   busRouteIds,
+  busRegistrations,
   routeColours,
   selectedBusId,
   statusFilter,
@@ -104,34 +163,49 @@ export function BusList({
       return true
     }
     const routeName = busRoutes[reading.bus_id] ?? 'Unregistered'
+    const registration = busRegistrations[reading.bus_id] ?? ''
     return (
       reading.bus_id.toLowerCase().includes(normalizedQuery) ||
-      routeName.toLowerCase().includes(normalizedQuery)
+      routeName.toLowerCase().includes(normalizedQuery) ||
+      (registration.length > 0 &&
+        registration.toLowerCase().includes(normalizedQuery))
     )
   })
 
+  const totalCount = sortedBuses.length
+
   return (
-    <Card className="flex h-full flex-col overflow-hidden">
-      <div className="border-b border-slate-200 p-3">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="border-b border-slate-200 px-3 pb-2.5 pt-2 dark:border-slate-800">
         <div className="relative">
           <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
             aria-hidden="true"
           />
           <Input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search bus ID or route..."
+            placeholder="Search bus, route, reg..."
             aria-label="Search buses"
-            className="pl-8"
+            className="h-8 pl-8 text-xs"
           />
+        </div>
+        <div className="mt-2 flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          <span className="tabular-nums">
+            {filteredBuses.length} of {totalCount} buses
+          </span>
+          {statusFilter && (
+            <span className="rounded bg-brand-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand-primary dark:bg-emerald-950/70 dark:text-emerald-300">
+              Filter: {STATUS_BADGE_META[statusFilter].label}
+            </span>
+          )}
         </div>
       </div>
 
-      <ul className="flex-1 divide-y divide-slate-100 overflow-y-auto">
+      <ul className="flex-1 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800/80">
         {filteredBuses.length === 0 ? (
-          <li className="p-4 text-center text-sm text-slate-500">
+          <li className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
             No matching buses
           </li>
         ) : (
@@ -139,6 +213,7 @@ export function BusList({
             const routeName = busRoutes[reading.bus_id] ?? 'Unregistered'
             const routeId = busRouteIds[reading.bus_id]
             const routeColour = routeId ? routeColours[routeId] : undefined
+            const registration = busRegistrations[reading.bus_id]
             const status = computeBusStatus(reading, nowMs, serverOffsetMs)
             const lastSeen = formatRelativeAge(
               reading.received_at,
@@ -150,9 +225,12 @@ export function BusList({
               <BusListRow
                 key={reading.bus_id}
                 busId={reading.bus_id}
+                registration={registration}
+                routeId={routeId}
                 routeName={routeName}
                 routeColour={routeColour}
                 status={status}
+                speedKmh={reading.speed_kmh}
                 lastSeen={lastSeen}
                 isSelected={reading.bus_id === selectedBusId}
                 onSelect={onSelectBus}
@@ -161,6 +239,6 @@ export function BusList({
           })
         )}
       </ul>
-    </Card>
+    </div>
   )
 }

@@ -114,11 +114,13 @@ simulator/          # standalone script, same payloads as real devices
 - Commits: `feat:`, `fix:`, `test:`, `docs:`, `chore:` prefix, one milestone step each.
 - Branch per milestone: `feat/<short-name>`; merge only when checks pass.
 
-## 8. Branding (moderate polish)
+## 8. Branding & UI/UX Design (M4.3.1)
 
 Primary `#095644`, text `#14243B`, accent `#2563EB`, background `#F3F6FA`, card `#FFFFFF`.
-Font: Inter. Accessible contrast. Light theme only for MVP.
+Font: Inter. Accessible contrast. Supports persistent light/dark theme toggle (OpenFreeMap `liberty` / `dark` styles, preserving sources/layers/listeners across style switches).
 Use the official college logo only if a proper asset is provided.
+Desktop layout: collapsible navigation sidebar (~200–224px), header with `SJIT Smart Fleet Management` / `St. Joseph's Institute of Technology` and generic `Transport Admin` identity, fleet monitoring panel (~300–336px) with 5 summary filter cards + search (bus ID, route, available registration), map-first viewport with floating bottom-right selected vehicle details card (`Copy location`, `Follow bus`, sequence/timestamps/coordinates).
+Scope restrictions: no fabricated driver/auth/analytics data, no ETA/geofencing, no unavailable telemetry fields, no empty navigation pages, and registration only displayed when valid metadata exists.
 
 ## 9. Known pitfalls to avoid
 

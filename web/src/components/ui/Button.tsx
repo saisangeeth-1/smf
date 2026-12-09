@@ -12,8 +12,8 @@ export function Button({
 }: ButtonProps) {
   const variantClasses =
     variant === 'outline'
-      ? 'border border-slate-300 bg-brand-card text-brand-text hover:bg-slate-50'
-      : 'bg-brand-primary text-white hover:bg-brand-primary/90'
+      ? 'border border-slate-300 bg-brand-card text-brand-text hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700'
+      : 'bg-brand-primary text-white hover:bg-brand-primary/90 dark:bg-emerald-700 dark:hover:bg-emerald-600'
 
   return (
     <button

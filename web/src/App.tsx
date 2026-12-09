@@ -1,12 +1,12 @@
-import { useEffect } from 'react'
-import { AlertsBell } from './components/AlertsBell'
+import { useEffect, useState } from 'react'
 import { AlertToasts } from './components/AlertToasts'
-import { ConnectionIndicator } from './components/ConnectionIndicator'
-import { Card } from './components/ui/Card'
+import { Header } from './components/Header'
+import { Sidebar } from './components/Sidebar'
 import { BusList } from './features/fleet/BusList'
 import { SummaryCards } from './features/fleet/SummaryCards'
 import { BusDetailsPanel } from './features/tracking/BusDetailsPanel'
 import { useNow } from './hooks/useNow'
+import { useTheme } from './hooks/useTheme'
 import { FleetMap } from './maps/FleetMap'
 import { createFleetDataSource, DATA_SOURCE_MODE } from './services/FleetDataSource'
 import { useFleetStore } from './stores/fleetStore'
@@ -14,11 +14,22 @@ import { computeBusStatus, type BusStatus } from './utils/status'
 
 export function App() {
   const nowMs = useNow(1000)
+  const { theme, toggleTheme } = useTheme()
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [fleetPanelOpen, setFleetPanelOpen] = useState(true)
+  const [showRoutes, setShowRoutes] = useState(true)
+  const [isMapExpanded, setIsMapExpanded] = useState(false)
+  const [alertsOpen, setAlertsOpen] = useState(false)
+  const [fitAllSignal, setFitAllSignal] = useState(0)
 
   const buses = useFleetStore((state) => state.buses)
   const busRoutes = useFleetStore((state) => state.busRoutes)
   const busRouteIds = useFleetStore((state) => state.busRouteIds)
+  const busRegistrations = useFleetStore((state) => state.busRegistrations)
   const routes = useFleetStore((state) => state.routes)
+  const alerts = useFleetStore((state) => state.alerts)
   const connectionStatus = useFleetStore((state) => state.connectionStatus)
   const feedStale = useFleetStore((state) => state.feedStale)
   const serverOffsetMs = useFleetStore((state) => state.serverOffsetMs)
@@ -42,22 +53,33 @@ export function App() {
     if (dataSource.getBusRouteIds) {
       store.setBusRouteIds(dataSource.getBusRouteIds())
     }
+    if (dataSource.getBusRegistrations) {
+      store.setBusRegistrations(dataSource.getBusRegistrations())
+    }
     if (dataSource.getRoutes) {
       store.setRoutes(dataSource.getRoutes())
     }
 
     const unsubscribeFleet = dataSource.onFleetChange
-      ? dataSource.onFleetChange(({ busIds, busRoutes: nextRoutes, busRouteIds: nextRouteIds }) => {
-          const s = useFleetStore.getState()
-          s.setBusRoutes(nextRoutes)
-          s.setBusRouteIds(nextRouteIds)
-          s.pruneBusesToIds(new Set(busIds))
-        })
+      ? dataSource.onFleetChange(
+          ({ busIds, busRoutes: nextRoutes, busRouteIds: nextRouteIds }) => {
+            const s = useFleetStore.getState()
+            s.setBusRoutes(nextRoutes)
+            s.setBusRouteIds(nextRouteIds)
+            s.pruneBusesToIds(new Set(busIds))
+          },
+        )
       : undefined
 
     const unsubscribeBusRoutes = dataSource.onBusRoutesChange
       ? dataSource.onBusRoutesChange((nextRoutes) => {
           useFleetStore.getState().setBusRoutes(nextRoutes)
+        })
+      : undefined
+
+    const unsubscribeBusRegistrations = dataSource.onBusRegistrationsChange
+      ? dataSource.onBusRegistrationsChange((nextRegistrations) => {
+          useFleetStore.getState().setBusRegistrations(nextRegistrations)
         })
       : undefined
 
@@ -88,6 +110,7 @@ export function App() {
       unsubscribe()
       unsubscribeFleet?.()
       unsubscribeBusRoutes?.()
+      unsubscribeBusRegistrations?.()
       unsubscribeConnection?.()
       unsubscribeFeedWarning?.()
       unsubscribeServerTime?.()
@@ -123,70 +146,143 @@ export function App() {
     }
   }
 
+  const unreadAlertsCount = alerts.reduce(
+    (acc, alert) => (alert.read ? acc : acc + 1),
+    0,
+  )
+
   const selectedReading = selectedBusId ? (buses[selectedBusId] ?? null) : null
   const selectedRouteName = selectedBusId
     ? (busRoutes[selectedBusId] ?? 'Unregistered')
     : ''
-  const selectedRouteColour = selectedBusId
-    ? routeColours[busRouteIds[selectedBusId] ?? '']
+  const selectedRouteId = selectedBusId ? busRouteIds[selectedBusId] : undefined
+  const selectedRouteColour = selectedRouteId
+    ? routeColours[selectedRouteId]
+    : undefined
+  const selectedRegistration = selectedBusId
+    ? busRegistrations[selectedBusId]
     : undefined
 
   return (
-    <div className="flex min-h-screen flex-col bg-brand-bg text-brand-text lg:h-screen lg:overflow-hidden">
-      <header className="flex items-center justify-between border-b border-slate-200 bg-brand-card px-4 py-3 sm:px-5">
-        <h1 className="text-lg font-semibold text-brand-primary">
-          SJIT Smart Fleet
-        </h1>
-        <div className="flex items-center gap-2">
-          <AlertsBell nowMs={nowMs} />
-          <ConnectionIndicator
-            status={connectionStatus}
-            isMockMode={DATA_SOURCE_MODE === 'mock'}
-            feedStale={feedStale}
-          />
-        </div>
-      </header>
+    <div className="flex h-screen w-full overflow-hidden bg-brand-bg text-brand-text dark:bg-slate-950 dark:text-slate-100">
+      {!isMapExpanded && (
+        <Sidebar
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+          unreadAlertsCount={unreadAlertsCount}
+          onOpenAlerts={() => setAlertsOpen(true)}
+          connectionStatus={connectionStatus}
+          isMockMode={DATA_SOURCE_MODE === 'mock'}
+          feedStale={feedStale}
+          showRoutes={showRoutes}
+          onToggleRoutes={setShowRoutes}
+          onFitAllBuses={() => setFitAllSignal((n) => n + 1)}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          isMapExpanded={isMapExpanded}
+          onToggleMapExpanded={() => setIsMapExpanded((prev) => !prev)}
+        />
+      )}
 
-      <div className="flex flex-1 flex-col gap-3 p-3 sm:p-4 lg:min-h-0">
-        <SummaryCards
-          counts={counts}
-          activeFilter={statusFilter}
-          onSelectFilter={setStatusFilter}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <Header
+          nowMs={nowMs}
+          connectionStatus={connectionStatus}
+          isMockMode={DATA_SOURCE_MODE === 'mock'}
+          feedStale={feedStale}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
+          fleetPanelOpen={fleetPanelOpen}
+          onToggleFleetPanel={() => setFleetPanelOpen((prev) => !prev)}
+          alertsOpen={alertsOpen}
+          onAlertsOpenChange={setAlertsOpen}
         />
 
-        <main className="grid grid-cols-1 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[280px_1fr_300px]">
-          <div className="max-h-72 lg:h-full lg:max-h-none lg:min-h-0">
-            <BusList
-              buses={buses}
-              busRoutes={busRoutes}
-              busRouteIds={busRouteIds}
-              routeColours={routeColours}
-              selectedBusId={selectedBusId}
-              statusFilter={statusFilter}
+        <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+          {/* Fleet monitoring panel */}
+          {!isMapExpanded && (
+            <section
+              aria-label="Fleet monitoring"
+              className={`${
+                fleetPanelOpen ? 'flex' : 'hidden lg:flex'
+              } max-h-[44vh] shrink-0 flex-col border-b border-slate-200 bg-brand-card lg:max-h-none lg:w-[316px] lg:border-r lg:border-b-0 xl:w-[336px] dark:border-slate-800 dark:bg-slate-900`}
+            >
+              <div className="border-b border-slate-200 p-3 dark:border-slate-800">
+                <SummaryCards
+                  counts={counts}
+                  activeFilter={statusFilter}
+                  onSelectFilter={setStatusFilter}
+                />
+              </div>
+
+              <BusList
+                buses={buses}
+                busRoutes={busRoutes}
+                busRouteIds={busRouteIds}
+                busRegistrations={busRegistrations}
+                routeColours={routeColours}
+                selectedBusId={selectedBusId}
+                statusFilter={statusFilter}
+                nowMs={nowMs}
+                serverOffsetMs={serverOffsetMs}
+                onSelectBus={selectBus}
+              />
+            </section>
+          )}
+
+          {/* Main map + floating desktop vehicle details */}
+          <div className="relative min-h-[260px] flex-1 overflow-hidden">
+            <FleetMap
               nowMs={nowMs}
-              serverOffsetMs={serverOffsetMs}
-              onSelectBus={selectBus}
+              theme={theme}
+              showRoutes={showRoutes}
+              onToggleRoutes={setShowRoutes}
+              isMapExpanded={isMapExpanded}
+              onToggleMapExpanded={() => setIsMapExpanded((prev) => !prev)}
+              fitAllSignal={fitAllSignal}
             />
+
+            {selectedReading && (
+              <div className="pointer-events-none hidden lg:absolute lg:right-3 lg:bottom-9 lg:z-20 lg:block">
+                <BusDetailsPanel
+                  reading={selectedReading}
+                  routeName={selectedRouteName}
+                  routeId={selectedRouteId}
+                  routeColour={selectedRouteColour}
+                  registration={selectedRegistration}
+                  followBus={followBus}
+                  nowMs={nowMs}
+                  serverOffsetMs={serverOffsetMs}
+                  onToggleFollow={setFollowBus}
+                  onClearSelection={() => selectBus(null)}
+                />
+              </div>
+            )}
           </div>
 
-          <Card className="h-[360px] overflow-hidden lg:h-full lg:min-h-0">
-            <FleetMap nowMs={nowMs} />
-          </Card>
-
-          <div className="lg:h-full lg:min-h-0">
-            <BusDetailsPanel
-              reading={selectedReading}
-              routeName={selectedRouteName}
-              routeColour={selectedRouteColour}
-              followBus={followBus}
-              nowMs={nowMs}
-              serverOffsetMs={serverOffsetMs}
-              onToggleFollow={setFollowBus}
-              onClearSelection={() => selectBus(null)}
-            />
-          </div>
+          {/* Mobile / tablet compact bottom vehicle details panel */}
+          {selectedReading && (
+            <div className="max-h-[42vh] shrink-0 overflow-y-auto border-t border-slate-200 bg-brand-card p-2.5 lg:hidden dark:border-slate-800 dark:bg-slate-900">
+              <BusDetailsPanel
+                reading={selectedReading}
+                routeName={selectedRouteName}
+                routeId={selectedRouteId}
+                routeColour={selectedRouteColour}
+                registration={selectedRegistration}
+                followBus={followBus}
+                nowMs={nowMs}
+                serverOffsetMs={serverOffsetMs}
+                onToggleFollow={setFollowBus}
+                onClearSelection={() => selectBus(null)}
+              />
+            </div>
+          )}
         </main>
       </div>
+
       <AlertToasts />
     </div>
   )

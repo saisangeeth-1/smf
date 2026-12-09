@@ -31,10 +31,14 @@ export interface FleetDataSource {
   subscribe(listener: ReadingListener): () => void
   getBusRoutes?(): Record<string, string>
   getBusRouteIds?(): Record<string, string>
+  getBusRegistrations?(): Record<string, string>
   getRoutes?(): FleetRoute[]
   onFleetChange?(listener: (payload: FleetChangePayload) => void): () => void
   onBusRoutesChange?(
     listener: (busRoutes: Record<string, string>) => void,
+  ): () => void
+  onBusRegistrationsChange?(
+    listener: (busRegistrations: Record<string, string>) => void,
   ): () => void
   onConnectionStateChange?(
     listener: (status: ConnectionStatus) => void,

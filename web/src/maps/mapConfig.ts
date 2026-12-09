@@ -1,6 +1,8 @@
 import type { BusStatus } from '../utils/status'
 
-export const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty'
+export const MAP_STYLE_URL_LIGHT = 'https://tiles.openfreemap.org/styles/liberty'
+export const MAP_STYLE_URL_DARK = 'https://tiles.openfreemap.org/styles/dark'
+export const MAP_STYLE_URL = MAP_STYLE_URL_LIGHT
 
 /**
  * Placeholder map centre and zoom near Chennai.
@@ -19,6 +21,7 @@ export const TRAIL_SOURCE_ID = 'fleet-selected-trail'
 export const TRAIL_LAYER_ID = 'fleet-selected-trail-layer'
 
 export const BUS_SOURCE_ID = 'fleet-buses'
+export const BUS_SELECTED_HALO_LAYER_ID = 'fleet-buses-selected-halo'
 export const BUS_LAYER_ID = 'fleet-buses-layer'
 export const BUS_LABEL_LAYER_ID = 'fleet-buses-label-layer'
 
@@ -28,7 +31,7 @@ export const STATUS_COLORS: Record<BusStatus, string> = {
   moving: '#16A34A',
   stopped: '#D97706',
   stale: '#EA580C',
-  offline: '#64748B',
+  offline: '#DC2626',
 }
 
 export function getBusIconId(status: BusStatus): string {

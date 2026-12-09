@@ -123,6 +123,17 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - **Remaining integration requirements**:
   - M4.4: Standalone `simulator/` and 120-bus live integration testing.
 
+#### M4.3.1 — Final Frontend UI/UX Redesign
+- **Completed**:
+  - Implemented map-first administration shell with collapsible `Sidebar` (`web/src/components/Sidebar.tsx`: SJIT Smart Fleet branding, Live Tracking, Alerts, Map settings, system/feed status pill, mobile drawer) and `Header` (`web/src/components/Header.tsx`: `SJIT Smart Fleet Management` / `St. Joseph's Institute of Technology`, `ConnectionIndicator` + `DemoControlsPopover`, light/dark theme toggle, `AlertsBell`, generic `Transport Admin` badge).
+  - Implemented persistent light/dark theme support (`web/src/hooks/useTheme.ts`, `web/src/index.css`) with OpenFreeMap `liberty` / `dark` style switching in `FleetMap.tsx` via `style.load` without recreating the `Map` instance or duplicating event listeners.
+  - Preserved optional `registration` metadata from `GET /api/buses` in `LiveFleetDataSource` and `fleetStore.ts` (`busRegistrations`) without modifying `API-CONTRACT.md` or inventing registration numbers.
+  - Redesigned `SummaryCards.tsx` (compact 2-row 5-card filter layout), `BusList.tsx` (filtered count, search by bus ID/route/available registration, status dot + label, route badge, speed, last contact), `FleetMap.tsx` (selected marker halo layer, top-left `Fit all` / `Hide routes` pill, expand-map control, responsive `MapLegend`), and `BusDetailsPanel.tsx` (floating bottom-right desktop card / compact mobile bottom panel with speed, heading, GPS/device health, timestamps, coordinates, sequence `#`, `Follow bus`, and `Copy location`).
+  - Updated `DemoControlsPopover.tsx` to compute a 5-second rolling average for `readings/s` (~24/s for 120 buses at 1x speed).
+- **Files created/modified**:
+  - Created: `web/src/hooks/useTheme.ts`, `web/src/components/Sidebar.tsx`, `web/src/components/Header.tsx`, `web/src/features/fleet/statusMeta.ts`
+  - Modified: `web/src/index.css`, `web/src/App.tsx`, `web/src/components/ui/Card.tsx`, `web/src/components/ui/Button.tsx`, `web/src/components/ui/Input.tsx`, `web/src/components/AlertsBell.tsx`, `web/src/components/AlertToasts.tsx`, `web/src/components/ConnectionIndicator.tsx`, `web/src/components/DemoControlsPopover.tsx`, `web/src/features/fleet/BusStatusBadge.tsx`, `web/src/features/fleet/SummaryCards.tsx`, `web/src/features/fleet/BusList.tsx`, `web/src/features/tracking/BusDetailsPanel.tsx`, `web/src/maps/mapConfig.ts`, `web/src/maps/MapLegend.tsx`, `web/src/maps/FleetMap.tsx`, `web/src/services/FleetDataSource.ts`, `web/src/services/liveFleetDataSource.ts`, `web/src/stores/fleetStore.ts`, `web/tests/liveDataSource.test.ts`, `AGENTS.md`, `docs/PROGRESS.md`
+
 ### M5 — MVP hardening
 - [ ] Run acceptance checks (below)
 - [ ] 30-minute run with no visible slowdown or memory growth

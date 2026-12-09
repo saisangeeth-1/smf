@@ -96,12 +96,16 @@ function wireLiveSourceToStore(source: LiveFleetDataSource): () => void {
   const unsub4 = source.onBusRoutesChange((routes) =>
     store.setBusRoutes(routes),
   )
+  const unsubReg = source.onBusRegistrationsChange((regs) =>
+    store.setBusRegistrations(regs),
+  )
   const unsub5 = source.subscribe((reading) => store.ingestReading(reading))
   return () => {
     unsub1()
     unsub2()
     unsub3()
     unsub4()
+    unsubReg()
     unsub5()
   }
 }
@@ -172,6 +176,10 @@ describe('LiveFleetDataSource', () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(useFleetStore.getState().busRoutes['BUS_012']).toBe('Route 12')
+    expect(useFleetStore.getState().busRegistrations['BUS_012']).toBe(
+      'TN-00-XX-0012',
+    )
+    expect(useFleetStore.getState().busRegistrations['BUS_999']).toBeUndefined()
 
     sockets[0].open()
     await Promise.resolve()
