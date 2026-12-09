@@ -11,6 +11,8 @@ RUN groupadd --system appgroup && useradd --system --gid appgroup --create-home 
 COPY requirements.txt .
 RUN pip install --upgrade pip && pip install -r requirements.txt
 
+COPY --chown=appuser:appgroup alembic.ini ./
+COPY --chown=appuser:appgroup alembic ./alembic
 COPY --chown=appuser:appgroup app ./app
 
 USER appuser

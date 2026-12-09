@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 import sys
+from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -16,24 +17,39 @@ from app.core.config import Settings  # noqa: E402
 from app.main import create_app  # noqa: E402
 
 
-def test_health_endpoint_and_docs() -> None:
-    app = create_app(Settings(environment="test"))
-    with TestClient(app) as client:
-        response = client.get("/api/health")
-        assert response.status_code == 200
-        body = response.json()
-        assert body["status"] == "ok"
-        assert body["service"] == "SJIT Smart Fleet Backend"
-        assert body["environment"] == "test"
-        assert body["server_time"].endswith("Z")
-        datetime.fromisoformat(body["server_time"].replace("Z", "+00:00"))
-        assert body["dependencies"] == {
-            "database": "not_configured",
-            "mqtt": "not_configured",
-        }
+def test_health_endpoint_ok_and_degraded_and_docs() -> None:
+    app = create_app(Settings(_env_file=None, environment="test"))
+    with patch("app.main.check_db_health", new=AsyncMock(return_value=(True, "ok"))):
+        with TestClient(app) as client:
+            response = client.get("/api/health")
+            assert response.status_code == 200
+            body = response.json()
+            assert body["status"] == "ok"
+            assert body["service"] == "SJIT Smart Fleet Backend"
+            assert body["environment"] == "test"
+            assert body["server_time"].endswith("Z")
+            datetime.fromisoformat(body["server_time"].replace("Z", "+00:00"))
+            assert body["dependencies"] == {
+                "database": "ok",
+                "mqtt": "not_configured",
+            }
 
-        docs = client.get("/docs")
-        assert docs.status_code == 200
+            docs = client.get("/docs")
+            assert docs.status_code == 200
+
+    with patch(
+        "app.main.check_db_health",
+        new=AsyncMock(return_value=(False, "unavailable")),
+    ):
+        with TestClient(app) as client:
+            degraded = client.get("/api/health")
+            assert degraded.status_code == 503
+            body = degraded.json()
+            assert body["status"] == "degraded"
+            assert body["dependencies"] == {
+                "database": "unavailable",
+                "mqtt": "not_configured",
+            }
 
 
 def test_lifespan_startup_and_shutdown_logging(capsys: pytest.CaptureFixture[str]) -> None:
@@ -100,5 +116,5 @@ def test_cors_configuration() -> None:
             "/api/health",
             headers={"Origin": "https://evil.example.com"},
         )
-        assert disallowed_get.status_code == 200
+        assert disallowed_get.status_code in (200, 503)
         assert "access-control-allow-origin" not in disallowed_get.headers

@@ -199,6 +199,14 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] `docs/BACKEND-ROADMAP.md` (B0–B9 roadmap, agreed stack, confirmed requirements vs assumptions, unresolved API contract issues)
 - [x] Verified `docker compose config`, `docker compose up -d --build` (`sjit-fleet-backend` `healthy`), `http://127.0.0.1:8000/api/health`, `http://127.0.0.1:8000/docs`, `backend` `pytest` (`4` passed), `simulator` `pytest` (`16` passed), and `web` `typecheck`/`lint`/`vitest` (`60` passed)/`build`.
 
+### B1 — PostgreSQL, PostGIS and Database Foundation
+- [x] Extended `compose.yaml` with `postgres` (`postgis/postgis:17-3.5`, `postgres_data` volume, internal `sjit_fleet_net` only, `mem_limit: 512m`) and optional `pgadmin` (`dpage/pgadmin4:9.2`, `tools` profile, `127.0.0.1:5050`)
+- [x] Added async SQLAlchemy 2.0.40 + Psycopg 3.2.6 + GeoAlchemy2 0.17.1 + Alembic 1.15.2 with bounded pool (`pool_size=5`, `max_overflow=5`, `pool_timeout=10`) and DB-aware `/api/health` (`200` ok / `503` degraded; `mqtt: "not_configured"`)
+- [x] Created `buses`, `devices`, `RANGE (fix_time)`-partitioned `telemetry_history` (+ `telemetry_history_default`), and `latest_positions` with PostGIS `GEOGRAPHY(POINT, 4326)` and numeric CHECK constraints
+- [x] Initialized Alembic (`0001_initial_fleet_schema`) and idempotent dev seed (`python -m app.db.seed`: 120 buses + 120 devices, 0 telemetry)
+- [x] Created `docs/DATABASE-DESIGN.md`, updated `backend/README.md` and `docs/BACKEND-ROADMAP.md`
+- [x] Verified migrations (upgrade/downgrade/re-upgrade on disposable `sjit_fleet_test`), restart persistence, `pgadmin` profile + `docker stats`, backend `pytest` (`6` passed), simulator `pytest` (`16` passed), and frontend `typecheck`/`lint`/`vitest` (`60` passed)/`build`.
+
 ## Decisions log
 
 | Decision | Choice | Reason |

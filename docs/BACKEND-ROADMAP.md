@@ -56,8 +56,8 @@
 
 ## 4. Milestones (B0–B9)
 
-- **B0 — Production Backend Foundation** *(Current)*: Separate `backend/` package, Pydantic Settings, structured stdout logging, CORS, `GET /api/health`, `/docs`, `Dockerfile` (non-root user), root `compose.yaml`, `.env.example`, automated tests, and roadmap docs.
-- **B1 — PostgreSQL + PostGIS + Alembic Foundation**: Add `postgres` (PostGIS) and `pgadmin` services to `compose.yaml`, SQLAlchemy + Psycopg 3 engine/session setup, Alembic initialization, and real DB health check.
+- **B0 — Production Backend Foundation** *(Completed)*: Separate `backend/` package, Pydantic Settings, structured stdout logging, CORS, `GET /api/health`, `/docs`, `Dockerfile` (non-root user), root `compose.yaml`, `.env.example`, automated tests, and roadmap docs.
+- **B1 — PostgreSQL + PostGIS + Alembic Foundation** *(Completed)*: `postgis/postgis:17-3.5` + optional `pgadmin` (`tools` profile) in `compose.yaml`, async SQLAlchemy 2.0 + Psycopg 3 bounded pool, GeoAlchemy2 models (`buses`, `devices`, partitioned `telemetry_history`, `latest_positions`), Alembic `0001_initial_fleet_schema` with PostGIS, idempotent 120-bus/device dev seed, and DB-aware `/api/health` (`200` ok / `503` degraded).
 - **B2 — Core Fleet & Telemetry Schema**: Create tables/migrations for `buses`, `routes`, `latest_positions`, and `telemetry_history` (PostGIS geometry/geography), plus seed/admin bus metadata support.
 - **B3 — Canonical Ingest & REST API**: Implement shared validation/dedupe/out-of-order rules, `GET /api/buses`, `GET /api/buses/{id}`, `GET /api/positions/latest`, and `GET /api/routes/{id}`.
 - **B4 — Mosquitto Broker & MQTT Ingestion Worker**: Add Eclipse Mosquitto to `compose.yaml`, Paho MQTT subscriber ingesting device JSON into PostgreSQL and latest-position cache.

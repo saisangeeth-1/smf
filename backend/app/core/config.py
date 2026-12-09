@@ -37,6 +37,16 @@ class Settings(BaseSettings):
         ]
     )
 
+    # Database settings (PostgreSQL + PostGIS via Psycopg 3 async driver)
+    database_url: str = Field(
+        default="postgresql+psycopg://sjit_fleet:sjit_fleet_dev@localhost:5432/sjit_fleet",
+        min_length=1,
+    )
+    db_pool_size: int = Field(default=5, ge=1, le=50)
+    db_max_overflow: int = Field(default=5, ge=0, le=50)
+    db_pool_timeout: int = Field(default=10, ge=1, le=120)
+    db_echo: bool = False
+
     @field_validator("log_level", mode="before")
     @classmethod
     def normalize_log_level(cls, value: object) -> object:
