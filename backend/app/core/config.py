@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     mqtt_keepalive_s: int = Field(default=60, ge=5, le=300)
     ingest_queue_maxsize: int = Field(default=2000, ge=10, le=50000)
 
+    # Partitioning & Retention settings
+    retention_days: int = Field(default=60, ge=1, le=3650)
+    partition_days_ahead: int = Field(default=7, ge=1, le=90)
+
     @field_validator("log_level", mode="before")
     @classmethod
     def normalize_log_level(cls, value: object) -> object:

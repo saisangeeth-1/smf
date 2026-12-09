@@ -88,9 +88,25 @@ buses (1) ────── (1) devices
 
 ## 5. Partitioning & 60-Day Retention Strategy
 
-- `telemetry_history` is created as `PARTITION BY RANGE (fix_time)` with `telemetry_history_default` catching development inserts.
-- In milestone **B6**, automated monthly/weekly child partitions will be pre-created and partitions older than 60 days will be dropped (`DROP TABLE` / `DETACH PARTITION`) instead of running expensive `DELETE` + `VACUUM` across millions of rows.
-- Automatic retention deletion is **not** enabled in B1.
+- `telemetry_history` is partitioned by `RANGE (fix_time)` with daily UTC child partitions (`telemetry_history_YYYY_MM_DD`) managed idempotently by `app/db/maintenance.py` (`ensure-partitions` + `prune`).
+- When creating a daily partition, any overlapping rows in `telemetry_history_default` are moved inside a transaction (`LOCK TABLE ... IN SHARE UPDATE EXCLUSIVE MODE` + `WITH moved AS (DELETE ... RETURNING *)`).
+- **Retention basis evaluation (`fix_time` vs `received_at`)**:
+  - `received_at` (server-generated UTC) is immune to GNSS RTC skew or uninitialized `1970`/`2000` device clocks, making it safer as a long-term partition/retention key.
+  - B6.1 preserves `RANGE (fix_time)` to avoid a destructive schema rebuild now; switching to `RANGE (received_at)` should be evaluated before 20M+ rows accumulate.
+- Retention pruning defaults to `dry_run=True`; `--execute` is required to drop expired daily partitions (`retention_days=60`). `buses`, `devices`, `latest_positions`, and `telemetry_history_default` are never dropped.
+
+## 5.1 Query Performance (`EXPLAIN ANALYZE` on 3,353 History / 120 Latest Rows)
+
+- `latest_positions ORDER BY bus_id`: `Seq Scan` (`0.132 ms`).
+- `telemetry_history WHERE bus_id = 'BUS_001' ORDER BY fix_time DESC LIMIT 100`: `Index Scan Backward` / `Bitmap Index Scan` via `ix_telemetry_history_bus_fix_time` (`0.437 ms`).
+- Cross-fleet time-range `SELECT count(*) FROM telemetry_history WHERE fix_time >= ... AND fix_time < ...`: PostgreSQL pruned 9/10 partitions and scanned only `telemetry_history_2026_12_09` (`0.522 ms`).
+- *Note*: These timings reflect the 3,353-row development dataset, not 20.7M rows; a small `BRIN(fix_time)` index may be added later if intra-day cross-fleet scans (~345k rows/day) justify it.
+
+## 5.2 Ingestion Reliability Review (Without Redis)
+
+- **MQTT acknowledgement timing**: `paho-mqtt` `2.1.0` sends `PUBACK` (QoS 1) immediately on `on_message` return before async DB commit. Paho supports `manual_ack_set(True)` + `client.acknowledge(mid)`, which could defer `PUBACK` until DB commit, but requires matching `max_inflight_messages` and redelivery handling.
+- **Persistent sessions**: Switching from `clean_session=True` to `clean_session=False` with a fixed `client_id` lets Mosquitto buffer QoS 1 packets across backend restarts.
+- **Overflow & DB outage**: `TelemetryIngestor` uses `asyncio.Queue(maxsize=2000)` (~83s at 24/s), drops newest on overflow (`queue_dropped`), and rolls back failed DB transactions. Minimal future hardening without Redis: `clean_session=False` + manual `PUBACK` after DB commit (or a local SQLite/disk spool during extended DB outages) once embedded duplicate semantics are finalized.
 
 ---
 

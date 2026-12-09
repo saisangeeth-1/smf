@@ -215,6 +215,13 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] **Integration Acceptance (140s @ 120 buses, 5s interval)**: `3,369` published (`24.06/s`), `3,369` received (`0` queue drops, `0` DB errors), `3,353` accepted & stored in `telemetry_history`, `120` unique buses in `latest_positions`, `9` duplicates + `7` invalid rejected, live React dashboard verified (`ws_clients: 1 -> 2 -> 0`, `0` console/network errors), anonymous MQTT rejected, `503` degraded health on Mosquitto stop, restart persistence verified (`3,353` / `120`), and `docs/BACKEND-INTEGRATION.md` created.
 - **MVP Crash-Recovery & Message-Loss Limitations**: MQTT QoS 1 acknowledges broker receipt to Mosquitto before async DB persistence completes; if the backend crashes or its bounded `2000`-item in-memory queue overflows during a DB outage, queued in-flight readings can be lost without a persistent dead-letter/WAL queue.
 
+### B6.1 — Database Retention and Reliability Hardening
+- [x] Implemented `app/db/maintenance.py` (`ensure-partitions` with safe `telemetry_history_default` row migration, `prune` with `dry_run=True` default and `--execute` required for drops, `RETENTION_DAYS=60`, `PARTITION_DAYS_AHEAD=7`)
+- [x] Migrated existing `3,353` rows from `telemetry_history_default` into `telemetry_history_2026_12_09` and pre-created 9 daily partitions (`2026_12_08`..`2026_12_16`); verified idempotent re-runs
+- [x] Verified `EXPLAIN ANALYZE` on `latest_positions` (`0.132 ms`), per-bus `telemetry_history` (`0.437 ms`), and cross-fleet time-range partition pruning (`0.522 ms`)
+- [x] Verified binary `pg_dump` (`227K`) and `pg_restore` into disposable `sjit_fleet_restore_test` (`120`, `120`, `3353`, `120` rows)
+- [x] Documented `fix_time` vs `received_at` retention evaluation, ingestion reliability findings (Paho manual ack, `clean_session=False`, no Redis), and created `docs/DATABASE-MAINTENANCE.md`.
+
 ## Decisions log
 
 | Decision | Choice | Reason |
