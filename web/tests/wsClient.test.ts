@@ -456,4 +456,53 @@ describe('wsClient', () => {
     client.connect()
     expect(sockets).toHaveLength(1)
   })
+
+  it('closes connecting socket cleanly on StrictMode unmount and pagehide', () => {
+    const sockets: MockWebSocket[] = []
+    const listeners = new Map<string, () => void>()
+    vi.stubGlobal('window', {
+      addEventListener: (event: string, cb: () => void) => {
+        listeners.set(event, cb)
+      },
+      removeEventListener: (event: string) => {
+        listeners.delete(event)
+      },
+    })
+
+    // Simulate StrictMode mount 1 -> immediate unmount before open
+    const client1 = createWsClient({
+      url: 'ws://localhost:8080/ws/telemetry',
+      createWebSocket: (u) => {
+        const ws = new MockWebSocket(u)
+        sockets.push(ws)
+        return ws
+      },
+    })
+    client1.connect()
+    expect(sockets).toHaveLength(1)
+    expect(sockets[0].closed).toBe(false)
+    client1.dispose()
+    expect(sockets[0].closed).toBe(true)
+    expect(listeners.has('pagehide')).toBe(false)
+
+    // Simulate StrictMode mount 2 -> open -> pagehide closes cleanly without reconnect
+    const client2 = createWsClient({
+      url: 'ws://localhost:8080/ws/telemetry',
+      createWebSocket: (u) => {
+        const ws = new MockWebSocket(u)
+        sockets.push(ws)
+        return ws
+      },
+    })
+    client2.connect()
+    sockets[1].open()
+    expect(listeners.has('pagehide')).toBe(true)
+
+    listeners.get('pagehide')?.()
+    expect(sockets[1].closed).toBe(true)
+    expect(client2.getState()).toBe('disconnected')
+    expect(client2.getDiagnostics().reconnectAttempts).toBe(0)
+
+    vi.unstubAllGlobals()
+  })
 })

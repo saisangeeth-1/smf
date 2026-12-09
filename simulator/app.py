@@ -181,7 +181,9 @@ def create_app(simulator: FleetSimulator | None = None) -> FastAPI:
 
         async def _reader() -> None:
             while True:
-                await websocket.receive_text()
+                message = await websocket.receive()
+                if message.get("type") == "websocket.disconnect":
+                    break
 
         writer_task = asyncio.create_task(_writer())
         reader_task = asyncio.create_task(_reader())
@@ -192,15 +194,21 @@ def create_app(simulator: FleetSimulator | None = None) -> FastAPI:
             )
             for t in pending:
                 t.cancel()
+            if pending:
+                await asyncio.gather(*pending, return_exceptions=True)
             for t in done:
+                if t.cancelled():
+                    continue
                 exc = t.exception()
                 if exc is not None and not isinstance(exc, WebSocketDisconnect):
                     raise exc
-        except WebSocketDisconnect:
+        except (WebSocketDisconnect, RuntimeError, asyncio.CancelledError):
             pass
         finally:
-            writer_task.cancel()
-            reader_task.cancel()
+            for t in (writer_task, reader_task):
+                if not t.done():
+                    t.cancel()
+            await asyncio.gather(writer_task, reader_task, return_exceptions=True)
             manager.unregister(websocket)
 
     @application.get("/sim/status")

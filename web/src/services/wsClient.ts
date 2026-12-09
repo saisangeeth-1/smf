@@ -330,6 +330,22 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
     callbacks.onPosition?.(parsed.data.data)
   }
 
+  function handlePageHide(): void {
+    disconnect()
+  }
+
+  function attachPageHide(): void {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', handlePageHide)
+    }
+  }
+
+  function detachPageHide(): void {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', handlePageHide)
+    }
+  }
+
   function openSocket(isReconnect: boolean): void {
     if (disposed || socket !== null) {
       return
@@ -342,6 +358,7 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
 
     const ws = createWebSocket(url)
     socket = ws
+    attachPageHide()
 
     ws.onopen = () => {
       if (activeEpoch !== epoch || socket !== ws || disposed) {
@@ -385,6 +402,7 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
     reconnectAttempt = 0
     clearReconnectTimer()
     clearWatchdogTimer()
+    detachPageHide()
     setFeedStale(false)
     abortSnapshotRecovery()
 

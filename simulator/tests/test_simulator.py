@@ -220,3 +220,30 @@ def test_websocket_multi_client_and_bounded_queue() -> None:
     assert q.qsize() == 2
     assert q.get_nowait()["seq"] == 2
     assert q.get_nowait()["seq"] == 3
+
+
+def test_websocket_client_count_cleanup_and_repeated_reconnects() -> None:
+    sim = FleetSimulator(bus_count=10)
+    application = create_app(sim)
+
+    with TestClient(application) as client:
+        assert client.get("/api/health").json()["ws_clients"] == 0
+
+        # Repeated connect/disconnect cycles (simulating page refreshes / StrictMode)
+        for _ in range(4):
+            with client.websocket_connect("/ws/telemetry") as ws:
+                msg = ws.receive_json()
+                assert msg["type"] == "position"
+                assert client.get("/api/health").json()["ws_clients"] == 1
+            assert client.get("/api/health").json()["ws_clients"] == 0
+
+        # Two concurrent clients -> 2 -> 1 -> 0
+        with client.websocket_connect("/ws/telemetry") as ws1:
+            ws1.receive_json()
+            assert client.get("/api/health").json()["ws_clients"] == 1
+            with client.websocket_connect("/ws/telemetry") as ws2:
+                ws2.receive_json()
+                assert client.get("/api/health").json()["ws_clients"] == 2
+            assert client.get("/api/health").json()["ws_clients"] == 1
+
+        assert client.get("/api/health").json()["ws_clients"] == 0
