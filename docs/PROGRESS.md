@@ -66,7 +66,7 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] REST client: `/api/positions/latest`, `/api/buses`
 - [x] WebSocket client with backoff reconnect and snapshot reload
 - [x] Live/mock switch via config
-- [ ] Test with standalone simulator at 120 buses
+- [x] Test with standalone simulator at 120 buses
 
 #### M4.1 — REST API Client and Response Validation
 - **Completed**:
@@ -133,6 +133,23 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - **Files created/modified**:
   - Created: `web/src/hooks/useTheme.ts`, `web/src/components/Sidebar.tsx`, `web/src/components/Header.tsx`, `web/src/features/fleet/statusMeta.ts`
   - Modified: `web/src/index.css`, `web/src/App.tsx`, `web/src/components/ui/Card.tsx`, `web/src/components/ui/Button.tsx`, `web/src/components/ui/Input.tsx`, `web/src/components/AlertsBell.tsx`, `web/src/components/AlertToasts.tsx`, `web/src/components/ConnectionIndicator.tsx`, `web/src/components/DemoControlsPopover.tsx`, `web/src/features/fleet/BusStatusBadge.tsx`, `web/src/features/fleet/SummaryCards.tsx`, `web/src/features/fleet/BusList.tsx`, `web/src/features/tracking/BusDetailsPanel.tsx`, `web/src/maps/mapConfig.ts`, `web/src/maps/MapLegend.tsx`, `web/src/maps/FleetMap.tsx`, `web/src/services/FleetDataSource.ts`, `web/src/services/liveFleetDataSource.ts`, `web/src/stores/fleetStore.ts`, `web/tests/liveDataSource.test.ts`, `AGENTS.md`, `docs/PROGRESS.md`
+
+#### M4.4 — Standalone Simulator and Integration Test Server
+- **Completed**:
+  - Created standalone Python FastAPI + Uvicorn simulator in `simulator/` (`requirements.txt`, `models.py`, `engine.py`, `app.py`, `README.md`, `tests/test_simulator.py`).
+  - Simulates `1, 10, 30, 60, or 120` buses (default `120`) reporting every `5.0s` with staggered phases (~24 readings/sec at 120 buses) on Chennai routes, matching `telemetryReadingSchema` (`schema_version`, `sequence`, `gps_valid`, `fix_time`, server-added `received_at`).
+  - Implemented documented REST endpoints (`GET /api/health`, `GET /api/buses`, `GET /api/buses/{id}`, `GET /api/positions/latest`) and `/ws/telemetry` with multi-client bounded queues (`maxsize=256`), 10-second `heartbeat` frames, local dev CORS, and `127.0.0.1:8080` binding.
+  - Maintained canonical in-memory `latest_positions` rejecting invalid, duplicate (`device_id` + `sequence`), and older `fix_time` packets while supporting sequence resets with newer `fix_time`.
+  - Added configurable fault scenarios (all disabled by default): `duplicate_packet`, `out_of_order_packet`, `invalid_coordinates`, `gps_failure`, `device_silence`, `ws_disconnection`, `snapshot_failure`, `snapshot_delay_ms`, and `sequence_reset`.
+  - Verified with `pytest` (11/11 passing), frontend `typecheck`/`lint`/`vitest` (56/56 passing)/`build`, and live browser smoke test (`VITE_DATA_SOURCE=live`, `VITE_API_BASE_URL=http://localhost:8080`) confirming REST snapshot load, bus registration metadata, and live WebSocket movement, then restored mock mode.
+- **Files created/modified**:
+  - Created: `simulator/requirements.txt`, `simulator/models.py`, `simulator/engine.py`, `simulator/app.py`, `simulator/tests/test_simulator.py`, `simulator/README.md`
+  - Modified: `.gitignore`, `docs/PROGRESS.md`
+- **API contract ambiguities**:
+  - `GET /api/positions/latest` example in `API-CONTRACT.md` omits `schema_version` while Section 1 marks it required; simulator includes `schema_version: 1` in both snapshot items and WebSocket `position.data`.
+  - `GET /api/buses` returns a bare JSON array (`BusMetadata[]`) to match `restClient.ts`; backend sign-off should confirm array vs envelope.
+  - `GET /api/health` body shape is unspecified in `API-CONTRACT.md`; simulator returns `{ status, bus_count, ws_clients, server_time }`.
+  - `LiveFleetDataSource.getRoutes()` returns `[]` in MVP (planned route geometry is After MVP), so live mode renders buses without route polylines.
 
 ### M5 — MVP hardening
 - [ ] Run acceptance checks (below)
