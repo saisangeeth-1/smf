@@ -41,6 +41,9 @@ export class LiveFleetDataSource {
   private busRoutesListeners = new Set<
     (busRoutes: Record<string, string>) => void
   >()
+  private busRegistrationsListeners = new Set<
+    (busRegistrations: Record<string, string>) => void
+  >()
   private errorListeners = new Set<(error: Error) => void>()
 
   private started = false
@@ -48,6 +51,7 @@ export class LiveFleetDataSource {
   private currentConnectionState: WsConnectionState = 'disconnected'
   private currentFeedStale = false
   private busRoutes: Record<string, string> = {}
+  private busRegistrations: Record<string, string> = {}
 
   constructor(options: LiveFleetDataSourceOptions = {}) {
     this.restClient = options.restClient ?? createRestClient()
@@ -143,6 +147,15 @@ export class LiveFleetDataSource {
     }
   }
 
+  onBusRegistrationsChange(
+    listener: (busRegistrations: Record<string, string>) => void,
+  ): () => void {
+    this.busRegistrationsListeners.add(listener)
+    return () => {
+      this.busRegistrationsListeners.delete(listener)
+    }
+  }
+
   onError(listener: (error: Error) => void): () => void {
     this.errorListeners.add(listener)
     return () => {
@@ -152,6 +165,10 @@ export class LiveFleetDataSource {
 
   getBusRoutes(): Record<string, string> {
     return { ...this.busRoutes }
+  }
+
+  getBusRegistrations(): Record<string, string> {
+    return { ...this.busRegistrations }
   }
 
   /**
@@ -182,14 +199,23 @@ export class LiveFleetDataSource {
         return
       }
 
-      const mapped: Record<string, string> = {}
+      const mappedRoutes: Record<string, string> = {}
+      const mappedRegistrations: Record<string, string> = {}
       for (const bus of buses) {
-        mapped[bus.bus_id] = bus.route_name
+        mappedRoutes[bus.bus_id] = bus.route_name
+        const reg = bus.registration.trim()
+        if (reg.length > 0) {
+          mappedRegistrations[bus.bus_id] = reg
+        }
       }
-      this.busRoutes = mapped
+      this.busRoutes = mappedRoutes
+      this.busRegistrations = mappedRegistrations
 
       for (const listener of this.busRoutesListeners) {
         listener(this.getBusRoutes())
+      }
+      for (const listener of this.busRegistrationsListeners) {
+        listener(this.getBusRegistrations())
       }
     } catch (error) {
       if (controller.signal.aborted || !this.started) {

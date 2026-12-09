@@ -75,6 +75,7 @@ interface FleetState {
   buses: Record<string, TelemetryReading>
   busRoutes: Record<string, string>
   busRouteIds: Record<string, string>
+  busRegistrations: Record<string, string>
   routes: FleetRoute[]
   trails: Record<string, TrailPoint[]>
   counters: IngestCounters
@@ -97,6 +98,7 @@ interface FleetState {
   pruneExpiredToasts: (nowMs: number) => void
   setBusRoutes: (routes: Record<string, string>) => void
   setBusRouteIds: (routeIds: Record<string, string>) => void
+  setBusRegistrations: (registrations: Record<string, string>) => void
   setRoutes: (routes: FleetRoute[]) => void
   setConnectionStatus: (status: ConnectionStatus) => void
   setFeedStale: (stale: boolean) => void
@@ -113,6 +115,7 @@ export const useFleetStore = create<FleetState>((set) => ({
   buses: {},
   busRoutes: {},
   busRouteIds: {},
+  busRegistrations: {},
   routes: [],
   trails: {},
   counters: { ...INITIAL_COUNTERS },
@@ -267,6 +270,8 @@ export const useFleetStore = create<FleetState>((set) => ({
 
   setBusRouteIds: (busRouteIds) => set({ busRouteIds }),
 
+  setBusRegistrations: (busRegistrations) => set({ busRegistrations }),
+
   setRoutes: (routes) => set({ routes }),
 
   setConnectionStatus: (connectionStatus) => set({ connectionStatus }),
@@ -338,6 +343,7 @@ export const useFleetStore = create<FleetState>((set) => ({
   clear: () =>
     set({
       buses: {},
+      busRegistrations: {},
       trails: {},
       counters: { ...INITIAL_COUNTERS },
       alerts: [],

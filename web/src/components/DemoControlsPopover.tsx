@@ -50,20 +50,30 @@ export function DemoControlsPopover({
 
   const counters = useFleetStore((state) => state.counters)
   const busCount = useFleetStore((state) => Object.keys(state.buses).length)
-  const prevAcceptedRef = useRef(useFleetStore.getState().counters.accepted)
+  const sampleHistoryRef = useRef<Array<{ timeMs: number; accepted: number }>>([])
 
   useEffect(() => {
     return subscribeMockSettings((next) => setSettings(next))
   }, [])
 
-  // Update readings/sec and network-drop countdown every 1 second while open
+  // Update rolling 5s average readings/sec and network-drop countdown every 1s while open
   useEffect(() => {
+    sampleHistoryRef.current = [
+      { timeMs: Date.now(), accepted: useFleetStore.getState().counters.accepted },
+    ]
     const id = setInterval(() => {
+      const now = Date.now()
       const currentAccepted = useFleetStore.getState().counters.accepted
-      const delta = Math.max(0, currentAccepted - prevAcceptedRef.current)
-      prevAcceptedRef.current = currentAccepted
-      setReadingsPerSec(delta)
-      setNowMs(Date.now())
+      const history = sampleHistoryRef.current
+      history.push({ timeMs: now, accepted: currentAccepted })
+      while (history.length > 6) {
+        history.shift()
+      }
+      const oldest = history[0]
+      const elapsedSec = Math.max(1, (now - oldest.timeMs) / 1000)
+      const delta = Math.max(0, currentAccepted - oldest.accepted)
+      setReadingsPerSec(Math.round(delta / elapsedSec))
+      setNowMs(now)
     }, 1000)
     return () => clearInterval(id)
   }, [])
@@ -109,14 +119,14 @@ export function DemoControlsPopover({
       ref={popoverRef}
       role="dialog"
       aria-label="Demo controls"
-      className="absolute top-full right-0 z-30 mt-2 w-[calc(100vw-1.5rem)] max-w-sm rounded-xl border border-slate-200 bg-brand-card p-4 text-sm text-brand-text shadow-lg"
+      className="absolute top-full right-0 z-40 mt-2 w-[calc(100vw-1.5rem)] max-w-sm rounded-xl border border-slate-200 bg-brand-card p-4 text-sm text-brand-text shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
     >
-      <div className="flex items-center justify-between border-b border-slate-200 pb-2.5">
-        <h2 className="font-semibold text-brand-primary">Demo controls</h2>
+      <div className="flex items-center justify-between border-b border-slate-200 pb-2.5 dark:border-slate-800">
+        <h2 className="font-semibold text-brand-primary dark:text-emerald-400">Demo controls</h2>
         <button
           type="button"
           onClick={() => resetMockSettings()}
-          className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-brand-text focus-visible:outline-2 focus-visible:outline-brand-accent"
+          className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-brand-text focus-visible:outline-2 focus-visible:outline-brand-accent dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
         >
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Reset</span>
@@ -140,8 +150,8 @@ export function DemoControlsPopover({
                   onClick={() => updateMockSettings({ busCount: size })}
                   className={`rounded-md border px-2 py-1 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-brand-accent ${
                     active
-                      ? 'border-brand-primary bg-brand-primary text-white'
-                      : 'border-slate-200 bg-white text-brand-text hover:bg-slate-50'
+                      ? 'border-brand-primary bg-brand-primary text-white dark:border-emerald-600 dark:bg-emerald-700'
+                      : 'border-slate-200 bg-white text-brand-text hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
                   }`}
                 >
                   {size}
@@ -167,8 +177,8 @@ export function DemoControlsPopover({
                   onClick={() => updateMockSettings({ playbackSpeed: speed })}
                   className={`rounded-md border px-2 py-1 text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-brand-accent ${
                     active
-                      ? 'border-brand-primary bg-brand-primary text-white'
-                      : 'border-slate-200 bg-white text-brand-text hover:bg-slate-50'
+                      ? 'border-brand-primary bg-brand-primary text-white dark:border-emerald-600 dark:bg-emerald-700'
+                      : 'border-slate-200 bg-white text-brand-text hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
                   }`}
                 >
                   {speed}x
@@ -187,7 +197,7 @@ export function DemoControlsPopover({
             {FAULT_TOGGLES.map(({ key, label }) => (
               <label
                 key={key}
-                className="flex cursor-pointer items-center justify-between gap-2 rounded px-1 py-0.5 text-xs hover:bg-slate-50"
+                className="flex cursor-pointer items-center justify-between gap-2 rounded px-1 py-0.5 text-xs hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <span>{label}</span>
                 <input
@@ -228,32 +238,32 @@ export function DemoControlsPopover({
         </div>
 
         {/* Live stats */}
-        <div className="rounded-lg border border-slate-200 bg-brand-bg p-2.5 text-xs">
+        <div className="rounded-lg border border-slate-200 bg-brand-bg p-2.5 text-xs dark:border-slate-800 dark:bg-slate-950">
           <div className="grid grid-cols-2 gap-x-3 gap-y-1">
             <div className="flex justify-between">
-              <span className="text-slate-500">Rate</span>
+              <span className="text-slate-500 dark:text-slate-400">Rate</span>
               <span className="font-medium tabular-nums">
                 {readingsPerSec}/s
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500">Buses</span>
+              <span className="text-slate-500 dark:text-slate-400">Buses</span>
               <span className="font-medium tabular-nums">{busCount}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500">Invalid</span>
+              <span className="text-slate-500 dark:text-slate-400">Invalid</span>
               <span className="font-medium tabular-nums">
                 {counters.invalid}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500">Duplicate</span>
+              <span className="text-slate-500 dark:text-slate-400">Duplicate</span>
               <span className="font-medium tabular-nums">
                 {counters.duplicate}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500">Out-of-order</span>
+              <span className="text-slate-500 dark:text-slate-400">Out-of-order</span>
               <span className="font-medium tabular-nums">
                 {counters.outOfOrder}
               </span>

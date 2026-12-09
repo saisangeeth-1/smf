@@ -1,33 +1,23 @@
 import { Badge } from '../../components/ui/Badge'
 import type { BusStatus } from '../../utils/status'
+import { STATUS_BADGE_META } from './statusMeta'
 
 interface BusStatusBadgeProps {
   status: BusStatus
+  compact?: boolean
 }
 
-const STATUS_BADGE_MAP: Record<
-  BusStatus,
-  { label: string; className: string }
-> = {
-  moving: {
-    label: 'Moving',
-    className: 'bg-emerald-100 text-emerald-800',
-  },
-  stopped: {
-    label: 'Stopped',
-    className: 'bg-amber-100 text-amber-800',
-  },
-  stale: {
-    label: 'Stale GPS',
-    className: 'bg-orange-100 text-orange-800',
-  },
-  offline: {
-    label: 'Offline',
-    className: 'bg-slate-200 text-slate-700',
-  },
-}
-
-export function BusStatusBadge({ status }: BusStatusBadgeProps) {
-  const { label, className } = STATUS_BADGE_MAP[status]
-  return <Badge className={className}>{label}</Badge>
+export function BusStatusBadge({
+  status,
+  compact = false,
+}: BusStatusBadgeProps) {
+  const { label, className, Icon } = STATUS_BADGE_META[status]
+  return (
+    <Badge
+      className={`gap-1 ${compact ? 'px-1.5 py-0.5 text-[10px]' : ''} ${className}`}
+    >
+      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <span>{label}</span>
+    </Badge>
+  )
 }

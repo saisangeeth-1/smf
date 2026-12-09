@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --color-brand-primary: #095644;
   --color-brand-text: #14243B;
@@ -15,5 +17,32 @@
     color: var(--color-brand-text);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+  }
+
+  .dark body {
+    background-color: #0B1120;
+    color: #F1F5F9;
+  }
+
+  .dark .maplibregl-ctrl-group {
+    background-color: #0f172a;
+    border-color: #334155;
+  }
+
+  .dark .maplibregl-ctrl-group button + button {
+    border-top-color: #334155;
+  }
+
+  .dark .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+    filter: invert(0.92);
+  }
+
+  .dark .maplibregl-ctrl-attrib {
+    background-color: rgba(15, 23, 42, 0.85);
+    color: #cbd5e1;
+  }
+
+  .dark .maplibregl-ctrl-attrib a {
+    color: #93c5fd;
   }
 }

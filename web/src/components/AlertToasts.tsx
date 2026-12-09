@@ -23,11 +23,13 @@ export function AlertToasts() {
           <div
             key={toast.id}
             role="status"
-            className="pointer-events-auto flex items-center gap-2.5 rounded-lg border border-slate-200 bg-brand-card px-3 py-2.5 text-xs font-medium text-brand-text shadow-md"
+            className="pointer-events-auto flex items-center gap-2.5 rounded-lg border border-slate-200 bg-brand-card px-3 py-2.5 text-xs font-medium text-brand-text shadow-md dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
           >
             <Icon
               className={`h-4 w-4 shrink-0 ${
-                isOffline ? 'text-slate-600' : 'text-orange-600'
+                isOffline
+                  ? 'text-slate-600 dark:text-slate-400'
+                  : 'text-orange-600 dark:text-orange-400'
               }`}
               aria-hidden="true"
             />
@@ -36,7 +38,7 @@ export function AlertToasts() {
               type="button"
               onClick={() => dismissToast(toast.id)}
               aria-label="Dismiss notification"
-              className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-brand-text"
+              className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-brand-text dark:hover:bg-slate-800 dark:hover:text-slate-100"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>

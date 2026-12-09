@@ -1,4 +1,11 @@
-import { AlertTriangle, Maximize2 } from 'lucide-react'
+import {
+  AlertTriangle,
+  Crosshair,
+  Maximize2,
+  Minimize2,
+  Route,
+  ScanSearch,
+} from 'lucide-react'
 import {
   LngLatBounds,
   Map,
@@ -11,7 +18,8 @@ import {
 } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ThemeMode } from '../hooks/useTheme'
 import { useFleetStore } from '../stores/fleetStore'
 import { computeBusStatus, type BusStatus } from '../utils/status'
 import {
@@ -23,11 +31,13 @@ import {
 import {
   BUS_LABEL_LAYER_ID,
   BUS_LAYER_ID,
+  BUS_SELECTED_HALO_LAYER_ID,
   BUS_SOURCE_ID,
   DEFAULT_MAP_VIEW,
   DEFAULT_ROUTE_COLOUR,
   getBusIconId,
-  MAP_STYLE_URL,
+  MAP_STYLE_URL_DARK,
+  MAP_STYLE_URL_LIGHT,
   ROUTE_CASING_LAYER_ID,
   ROUTE_LAYER_ID,
   ROUTE_SOURCE_ID,
@@ -42,6 +52,12 @@ setWorkerUrl(workerUrl)
 
 interface FleetMapProps {
   nowMs: number
+  theme: ThemeMode
+  showRoutes: boolean
+  onToggleRoutes: (show: boolean) => void
+  isMapExpanded: boolean
+  onToggleMapExpanded: () => void
+  fitAllSignal?: number
 }
 
 const ALL_STATUSES: BusStatus[] = ['moving', 'stopped', 'stale', 'offline']
@@ -63,13 +79,23 @@ function getStyleTextFont(map: Map): string[] | undefined {
   return undefined
 }
 
-export function FleetMap({ nowMs }: FleetMapProps) {
+export function FleetMap({
+  nowMs,
+  theme,
+  showRoutes,
+  onToggleRoutes,
+  isMapExpanded,
+  onToggleMapExpanded,
+  fitAllSignal = 0,
+}: FleetMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<Map | null>(null)
   const isLoadedRef = useRef(false)
   const smootherRef = useRef(new MarkerSmoother())
+  const themeRef = useRef<ThemeMode>(theme)
+  const showRoutesRef = useRef<boolean>(showRoutes)
+  const appliedStyleThemeRef = useRef<ThemeMode>(theme)
 
-  const [showRoutes, setShowRoutes] = useState(true)
   const [mapUnavailable, setMapUnavailable] = useState(false)
 
   const buses = useFleetStore((state) => state.buses)
@@ -80,6 +106,14 @@ export function FleetMap({ nowMs }: FleetMapProps) {
   const selectedBusId = useFleetStore((state) => state.selectedBusId)
   const followBus = useFleetStore((state) => state.followBus)
   const statusFilter = useFleetStore((state) => state.statusFilter)
+
+  useEffect(() => {
+    themeRef.current = theme
+  }, [theme])
+
+  useEffect(() => {
+    showRoutesRef.current = showRoutes
+  }, [showRoutes])
 
   const selectedRouteId = selectedBusId
     ? (busRouteIds[selectedBusId] ?? null)
@@ -101,11 +135,15 @@ export function FleetMap({ nowMs }: FleetMapProps) {
       return
     }
 
+    const initialStyle =
+      themeRef.current === 'dark' ? MAP_STYLE_URL_DARK : MAP_STYLE_URL_LIGHT
+    appliedStyleThemeRef.current = themeRef.current
+
     let map: Map
     try {
       map = new Map({
         container,
-        style: MAP_STYLE_URL,
+        style: initialStyle,
         center: DEFAULT_MAP_VIEW.center,
         zoom: DEFAULT_MAP_VIEW.zoom,
       })
@@ -118,8 +156,9 @@ export function FleetMap({ nowMs }: FleetMapProps) {
     map.addControl(new NavigationControl(), 'top-right')
     mapRef.current = map
 
-    map.on('load', () => {
+    const ensureSourcesAndLayers = () => {
       setMapUnavailable(false)
+      const isDark = themeRef.current === 'dark'
 
       for (const status of ALL_STATUSES) {
         const iconId = getBusIconId(status)
@@ -139,6 +178,11 @@ export function FleetMap({ nowMs }: FleetMapProps) {
         })
       }
 
+      const routeVisibility = showRoutesRef.current ? 'visible' : 'none'
+      const activeRouteId = initialState.selectedBusId
+        ? (initialState.busRouteIds[initialState.selectedBusId] ?? null)
+        : null
+
       if (!map.getLayer(ROUTE_CASING_LAYER_ID)) {
         map.addLayer({
           id: ROUTE_CASING_LAYER_ID,
@@ -147,11 +191,16 @@ export function FleetMap({ nowMs }: FleetMapProps) {
           layout: {
             'line-cap': 'round',
             'line-join': 'round',
+            visibility: routeVisibility,
           },
           paint: {
-            'line-color': '#FFFFFF',
-            'line-width': 5.5,
-            'line-opacity': 0.85,
+            'line-color': isDark ? '#0F172A' : '#FFFFFF',
+            'line-width': activeRouteId
+              ? ['case', ['==', ['get', 'id'], activeRouteId], 8, 4]
+              : 5.5,
+            'line-opacity': activeRouteId
+              ? ['case', ['==', ['get', 'id'], activeRouteId], 0.95, 0.4]
+              : 0.85,
           },
         })
       }
@@ -164,20 +213,32 @@ export function FleetMap({ nowMs }: FleetMapProps) {
           layout: {
             'line-cap': 'round',
             'line-join': 'round',
+            visibility: routeVisibility,
           },
           paint: {
             'line-color': ['get', 'colour'],
-            'line-width': 3.5,
-            'line-opacity': 0.55,
+            'line-width': activeRouteId
+              ? ['case', ['==', ['get', 'id'], activeRouteId], 5.5, 2.5]
+              : 3.5,
+            'line-opacity': activeRouteId
+              ? ['case', ['==', ['get', 'id'], activeRouteId], 1, 0.25]
+              : 0.55,
           },
         })
       }
 
       // 2. Selected bus trail source + layer (drawn OVER routes, UNDER buses)
+      const activeTrail = initialState.selectedBusId
+        ? initialState.trails[initialState.selectedBusId]
+        : undefined
+      const activeRouteColour =
+        initialState.routes.find((r) => r.id === activeRouteId)?.colour ??
+        DEFAULT_ROUTE_COLOUR
+
       if (!map.getSource(TRAIL_SOURCE_ID)) {
         map.addSource(TRAIL_SOURCE_ID, {
           type: 'geojson',
-          data: trailToGeoJson(undefined, DEFAULT_ROUTE_COLOUR),
+          data: trailToGeoJson(activeTrail, activeRouteColour),
         })
       }
 
@@ -198,7 +259,7 @@ export function FleetMap({ nowMs }: FleetMapProps) {
         })
       }
 
-      // 3. Bus markers source + layer
+      // 3. Bus markers source + selected outline halo + symbol layer
       if (!map.getSource(BUS_SOURCE_ID)) {
         const animNow = performance.now()
         map.addSource(BUS_SOURCE_ID, {
@@ -217,6 +278,23 @@ export function FleetMap({ nowMs }: FleetMapProps) {
         initialState.statusFilter
           ? ['==', ['get', 'status'], initialState.statusFilter]
           : null
+
+      if (!map.getLayer(BUS_SELECTED_HALO_LAYER_ID)) {
+        map.addLayer({
+          id: BUS_SELECTED_HALO_LAYER_ID,
+          type: 'circle',
+          source: BUS_SOURCE_ID,
+          filter: initialFilter
+            ? ['all', initialFilter, ['==', ['get', 'selected'], true]]
+            : ['==', ['get', 'selected'], true],
+          paint: {
+            'circle-radius': 20,
+            'circle-color': 'rgba(37, 99, 235, 0.18)',
+            'circle-stroke-width': 2.5,
+            'circle-stroke-color': '#2563EB',
+          },
+        })
+      }
 
       if (!map.getLayer(BUS_LAYER_ID)) {
         map.addLayer({
@@ -271,15 +349,17 @@ export function FleetMap({ nowMs }: FleetMapProps) {
             'text-ignore-placement': false,
           },
           paint: {
-            'text-color': '#14243B',
-            'text-halo-color': '#FFFFFF',
+            'text-color': isDark ? '#F1F5F9' : '#14243B',
+            'text-halo-color': isDark ? '#0F172A' : '#FFFFFF',
             'text-halo-width': 1.5,
           },
         })
       }
 
       isLoadedRef.current = true
-    })
+    }
+
+    map.on('style.load', ensureSourcesAndLayers)
 
     // Turn off follow mode whenever the user manually drags, zooms, or rotates
     const handleUserCameraMove = (event: { originalEvent?: unknown }) => {
@@ -318,12 +398,36 @@ export function FleetMap({ nowMs }: FleetMapProps) {
     }
   }, [])
 
+  // Switch OpenFreeMap style when theme changes without recreating the map
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || appliedStyleThemeRef.current === theme) {
+      return
+    }
+    appliedStyleThemeRef.current = theme
+    isLoadedRef.current = false
+    map.setStyle(theme === 'dark' ? MAP_STYLE_URL_DARK : MAP_STYLE_URL_LIGHT)
+  }, [theme])
+
+  // Resize map smoothly when layout panels collapse/expand
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    const observer = new ResizeObserver(() => {
+      mapRef.current?.resize()
+    })
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [])
+
   // Sync smoother targets whenever new telemetry readings arrive
   useEffect(() => {
     smootherRef.current.sync(buses, performance.now())
   }, [buses])
 
-  // Apply status filter to bus and label layers in place
+  // Apply status filter to bus, halo, and label layers in place
   useEffect(() => {
     const map = mapRef.current
     if (!map || !isLoadedRef.current) {
@@ -338,6 +442,14 @@ export function FleetMap({ nowMs }: FleetMapProps) {
     }
     if (map.getLayer(BUS_LABEL_LAYER_ID)) {
       map.setFilter(BUS_LABEL_LAYER_ID, filterExpr)
+    }
+    if (map.getLayer(BUS_SELECTED_HALO_LAYER_ID)) {
+      map.setFilter(
+        BUS_SELECTED_HALO_LAYER_ID,
+        filterExpr
+          ? ['all', filterExpr, ['==', ['get', 'selected'], true]]
+          : ['==', ['get', 'selected'], true],
+      )
     }
   }, [statusFilter])
 
@@ -357,6 +469,9 @@ export function FleetMap({ nowMs }: FleetMapProps) {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !isLoadedRef.current) {
+      return
+    }
+    if (!map.getLayer(ROUTE_LAYER_ID) || !map.getLayer(ROUTE_CASING_LAYER_ID)) {
       return
     }
 
@@ -397,6 +512,9 @@ export function FleetMap({ nowMs }: FleetMapProps) {
   useEffect(() => {
     const map = mapRef.current
     if (!map || !isLoadedRef.current) {
+      return
+    }
+    if (!map.getLayer(ROUTE_LAYER_ID) || !map.getLayer(ROUTE_CASING_LAYER_ID)) {
       return
     }
     const visibility = showRoutes ? 'visible' : 'none'
@@ -514,19 +632,33 @@ export function FleetMap({ nowMs }: FleetMapProps) {
     }
   }, [followBus, selectedBusId])
 
-  const handleFitAllBuses = () => {
+  const handleFitAllBuses = useCallback(() => {
     const map = mapRef.current
-    if (!map || !isLoadedRef.current || visibleBuses.length === 0) {
+    if (!map || !isLoadedRef.current) {
+      return
+    }
+    const state = useFleetStore.getState()
+    const currentVisible = Object.values(state.buses).filter((reading) => {
+      if (state.statusFilter === null) {
+        return true
+      }
+      return (
+        computeBusStatus(reading, Date.now(), state.serverOffsetMs) ===
+        state.statusFilter
+      )
+    })
+
+    if (currentVisible.length === 0) {
       return
     }
 
-    if (useFleetStore.getState().followBus) {
-      useFleetStore.getState().setFollowBus(false)
+    if (state.followBus) {
+      state.setFollowBus(false)
     }
 
     const animNow = performance.now()
     const bounds = new LngLatBounds()
-    for (const reading of visibleBuses) {
+    for (const reading of currentVisible) {
       const pos = smootherRef.current.getDisplayPosition(
         reading.bus_id,
         reading,
@@ -536,11 +668,17 @@ export function FleetMap({ nowMs }: FleetMapProps) {
     }
 
     map.fitBounds(bounds, {
-      padding: 48,
+      padding: 56,
       maxZoom: 15,
       duration: 500,
     })
-  }
+  }, [])
+
+  useEffect(() => {
+    if (fitAllSignal > 0) {
+      handleFitAllBuses()
+    }
+  }, [fitAllSignal, handleFitAllBuses])
 
   return (
     <div className="relative h-full w-full">
@@ -549,29 +687,72 @@ export function FleetMap({ nowMs }: FleetMapProps) {
         className="h-full w-full"
         aria-label="Live fleet map"
       />
+
+      {/* Top-left floating pill: Fit all · Show routes */}
+      <div className="pointer-events-auto absolute top-3 left-3 z-10 flex items-center divide-x divide-slate-200 overflow-hidden rounded-lg border border-slate-200 bg-brand-card/95 text-xs font-medium text-brand-text shadow-sm backdrop-blur-xs dark:divide-slate-700 dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-100">
+        <button
+          type="button"
+          onClick={handleFitAllBuses}
+          disabled={visibleBuses.length === 0}
+          title="Fit all buses"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 transition-colors hover:bg-slate-100 disabled:pointer-events-none disabled:opacity-40 dark:hover:bg-slate-800"
+        >
+          <ScanSearch className="h-3.5 w-3.5 text-brand-primary dark:text-emerald-400" aria-hidden="true" />
+          <span>Fit all</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onToggleRoutes(!showRoutes)}
+          aria-pressed={showRoutes}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 ${
+            showRoutes
+              ? 'text-brand-primary dark:text-emerald-400'
+              : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          <Route className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{showRoutes ? 'Hide routes' : 'Show routes'}</span>
+        </button>
+
+        {followBus && (
+          <span className="inline-flex items-center gap-1 bg-brand-accent/10 px-2.5 py-1.5 text-brand-accent dark:bg-blue-500/20 dark:text-blue-300">
+            <Crosshair className="h-3 w-3" aria-hidden="true" />
+            <span>Following</span>
+          </span>
+        )}
+      </div>
+
+      {/* Top-right expand/fullscreen map control below NavigationControl */}
       <button
         type="button"
-        onClick={handleFitAllBuses}
-        disabled={visibleBuses.length === 0}
-        title="Fit all buses"
-        aria-label="Fit all buses"
-        className="absolute top-[108px] right-[10px] z-10 flex h-[29px] w-[29px] items-center justify-center rounded bg-white text-brand-text shadow-sm ring-1 ring-black/15 transition-colors hover:bg-slate-100 disabled:pointer-events-none disabled:opacity-40"
+        onClick={onToggleMapExpanded}
+        aria-pressed={isMapExpanded}
+        title={isMapExpanded ? 'Exit expanded map' : 'Expand map'}
+        aria-label={isMapExpanded ? 'Exit expanded map' : 'Expand map'}
+        className="absolute top-[108px] right-[10px] z-10 flex h-[29px] w-[29px] items-center justify-center rounded bg-white text-brand-text shadow-sm ring-1 ring-black/15 transition-colors hover:bg-slate-100 dark:bg-slate-900 dark:text-slate-100 dark:ring-white/20 dark:hover:bg-slate-800"
       >
-        <Maximize2 className="h-4 w-4" aria-hidden="true" />
+        {isMapExpanded ? (
+          <Minimize2 className="h-4 w-4" aria-hidden="true" />
+        ) : (
+          <Maximize2 className="h-4 w-4" aria-hidden="true" />
+        )}
       </button>
+
       {mapUnavailable && (
         <div
           role="status"
-          className="pointer-events-none absolute top-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 shadow-sm"
+          className="pointer-events-none absolute top-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 shadow-sm dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
         >
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Map unavailable</span>
+          <span>Map unavailable — fleet list remains active</span>
         </div>
       )}
+
       <MapLegend
         routes={routes}
         showRoutes={showRoutes}
-        onToggleRoutes={setShowRoutes}
+        onToggleRoutes={onToggleRoutes}
       />
     </div>
   )
