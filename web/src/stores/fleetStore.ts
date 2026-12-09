@@ -83,6 +83,7 @@ interface FleetState {
   lastStatusByBus: Record<string, BusStatus>
   lastAlertAtByKey: Record<string, number>
   connectionStatus: ConnectionStatus
+  feedStale: boolean
   serverOffsetMs: number
   selectedBusId: string | null
   followBus: boolean
@@ -98,6 +99,8 @@ interface FleetState {
   setBusRouteIds: (routeIds: Record<string, string>) => void
   setRoutes: (routes: FleetRoute[]) => void
   setConnectionStatus: (status: ConnectionStatus) => void
+  setFeedStale: (stale: boolean) => void
+  setServerOffsetMs: (offsetMs: number) => void
   selectBus: (busId: string | null) => void
   setFollowBus: (follow: boolean) => void
   setStatusFilter: (filter: BusStatus | null) => void
@@ -118,6 +121,7 @@ export const useFleetStore = create<FleetState>((set) => ({
   lastStatusByBus: {},
   lastAlertAtByKey: {},
   connectionStatus: 'mock',
+  feedStale: false,
   serverOffsetMs: 0,
   selectedBusId: null,
   followBus: false,
@@ -267,6 +271,10 @@ export const useFleetStore = create<FleetState>((set) => ({
 
   setConnectionStatus: (connectionStatus) => set({ connectionStatus }),
 
+  setFeedStale: (feedStale) => set({ feedStale }),
+
+  setServerOffsetMs: (serverOffsetMs) => set({ serverOffsetMs }),
+
   selectBus: (selectedBusId) => set({ selectedBusId }),
 
   setFollowBus: (followBus) => set({ followBus }),
@@ -339,5 +347,7 @@ export const useFleetStore = create<FleetState>((set) => ({
       selectedBusId: null,
       followBus: false,
       statusFilter: null,
+      feedStale: false,
+      serverOffsetMs: 0,
     }),
 }))

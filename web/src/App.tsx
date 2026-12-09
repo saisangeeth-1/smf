@@ -20,6 +20,7 @@ export function App() {
   const busRouteIds = useFleetStore((state) => state.busRouteIds)
   const routes = useFleetStore((state) => state.routes)
   const connectionStatus = useFleetStore((state) => state.connectionStatus)
+  const feedStale = useFleetStore((state) => state.feedStale)
   const serverOffsetMs = useFleetStore((state) => state.serverOffsetMs)
   const selectedBusId = useFleetStore((state) => state.selectedBusId)
   const followBus = useFleetStore((state) => state.followBus)
@@ -31,7 +32,10 @@ export function App() {
   useEffect(() => {
     const dataSource = createFleetDataSource()
     const store = useFleetStore.getState()
-    store.setConnectionStatus(DATA_SOURCE_MODE === 'mock' ? 'mock' : 'disconnected')
+    store.setConnectionStatus(
+      DATA_SOURCE_MODE === 'mock' ? 'mock' : 'connecting',
+    )
+    store.setFeedStale(false)
     if (dataSource.getBusRoutes) {
       store.setBusRoutes(dataSource.getBusRoutes())
     }
@@ -51,6 +55,30 @@ export function App() {
         })
       : undefined
 
+    const unsubscribeBusRoutes = dataSource.onBusRoutesChange
+      ? dataSource.onBusRoutesChange((nextRoutes) => {
+          useFleetStore.getState().setBusRoutes(nextRoutes)
+        })
+      : undefined
+
+    const unsubscribeConnection = dataSource.onConnectionStateChange
+      ? dataSource.onConnectionStateChange((nextStatus) => {
+          useFleetStore.getState().setConnectionStatus(nextStatus)
+        })
+      : undefined
+
+    const unsubscribeFeedWarning = dataSource.onFeedWarningChange
+      ? dataSource.onFeedWarningChange((stale) => {
+          useFleetStore.getState().setFeedStale(stale)
+        })
+      : undefined
+
+    const unsubscribeServerTime = dataSource.onServerTime
+      ? dataSource.onServerTime((offsetMs) => {
+          useFleetStore.getState().setServerOffsetMs(offsetMs)
+        })
+      : undefined
+
     const unsubscribe = dataSource.subscribe((reading) => {
       useFleetStore.getState().ingestReading(reading)
     })
@@ -59,6 +87,10 @@ export function App() {
     return () => {
       unsubscribe()
       unsubscribeFleet?.()
+      unsubscribeBusRoutes?.()
+      unsubscribeConnection?.()
+      unsubscribeFeedWarning?.()
+      unsubscribeServerTime?.()
       dataSource.stop()
     }
   }, [])
@@ -110,6 +142,7 @@ export function App() {
           <ConnectionIndicator
             status={connectionStatus}
             isMockMode={DATA_SOURCE_MODE === 'mock'}
+            feedStale={feedStale}
           />
         </div>
       </header>

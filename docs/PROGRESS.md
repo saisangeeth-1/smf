@@ -63,9 +63,9 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] Bottom-left auto-dismissing toasts for stale/offline alerts
 
 ### M4 — Live backend integration
-- [ ] REST client: `/api/positions/latest`, `/api/buses`
-- [ ] WebSocket client with backoff reconnect and snapshot reload
-- [ ] Live/mock switch via config
+- [x] REST client: `/api/positions/latest`, `/api/buses`
+- [x] WebSocket client with backoff reconnect and snapshot reload
+- [x] Live/mock switch via config
 - [ ] Test with standalone simulator at 120 buses
 
 #### M4.1 — REST API Client and Response Validation
@@ -107,6 +107,21 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - **Remaining integration requirements**:
   - M4.3: Live `FleetDataSource` implementation connecting `restClient` + `wsClient` + `server_time` clock offset to the dashboard via `DATA_SOURCE_MODE`.
   - M4.4: 120-bus testing with standalone `simulator/`.
+
+#### M4.3 — LiveFleetDataSource and Mock/Live Integration
+- **Completed**:
+  - Added validated `VITE_DATA_SOURCE=mock|live` configuration (`parseDataSourceMode` in `web/src/services/apiConfig.ts`, defaulting to `mock`), updated `web/.env.example`, and added `!.env.example` to `.gitignore` so `.env.example` can be tracked while `.env` / `.env.local` remain ignored.
+  - Implemented `LiveFleetDataSource` (`web/src/services/liveFleetDataSource.ts`) composing `createRestClient` (for `GET /api/buses` metadata) and `createWsClient` (for `/ws/telemetry`, snapshot recovery, bounded buffering, exponential backoff reconnect, and 30s feed inactivity watchdog), propagating `server_time` clock offset and returning `[]` for `getRoutes()` (real route geometry is outside MVP).
+  - Updated `FleetDataSource` (`web/src/services/FleetDataSource.ts`), `fleetStore.ts`, `ConnectionIndicator.tsx`, and `App.tsx` to support both `mock` and `live` modes through one central config switch (`DATA_SOURCE_MODE`), showing live connection states (`connecting`, `connected`, `reconnecting`, `disconnected`) and a distinct `Feed stale` warning while hiding mock demo controls in live mode.
+  - Added `web/tests/liveDataSource.test.ts` (5 Vitest tests; total suite: 10 files, 56 tests passing).
+- **Files created/modified**:
+  - Created: `web/src/services/liveFleetDataSource.ts`, `web/tests/liveDataSource.test.ts`
+  - Modified: `.gitignore`, `web/.env.example`, `web/src/services/apiConfig.ts`, `web/src/services/FleetDataSource.ts`, `web/src/stores/fleetStore.ts`, `web/src/components/ConnectionIndicator.tsx`, `web/src/App.tsx`, `docs/PROGRESS.md`
+- **Unresolved API contract issues**:
+  - Device reboot sequence reset vs duplicate detection: `API-CONTRACT.md` states `sequence` may reset on reboot and `fix_time` is the ordering key, while `evaluateIngest` checks `device_id + sequence` exact equality against the stored reading (a rebooted device reusing the exact last `sequence` with a newer `fix_time` would be treated as duplicate unless `fix_time` is also compared or `sequence` resets to a lower value than the previous high).
+  - `GET /api/positions/latest` example omits `schema_version`, `GET /api/buses` array vs envelope is implicit, and `/ws/telemetry` + `heartbeat` remain `[CONFIRM]`.
+- **Remaining integration requirements**:
+  - M4.4: Standalone `simulator/` and 120-bus live integration testing.
 
 ### M5 — MVP hardening
 - [ ] Run acceptance checks (below)

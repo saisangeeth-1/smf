@@ -1,4 +1,12 @@
-import { ChevronDown, Radio, RefreshCw, Wifi, WifiOff } from 'lucide-react'
+import {
+  AlertTriangle,
+  ChevronDown,
+  Loader2,
+  Radio,
+  RefreshCw,
+  Wifi,
+  WifiOff,
+} from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { ConnectionStatus } from '../services/FleetDataSource'
 import { DemoControlsPopover } from './DemoControlsPopover'
@@ -7,16 +15,24 @@ import { Badge } from './ui/Badge'
 interface ConnectionIndicatorProps {
   status: ConnectionStatus
   isMockMode: boolean
+  feedStale?: boolean
 }
 
 const STATUS_STYLES: Record<
   ConnectionStatus,
-  { label: string; className: string; Icon: typeof Radio }
+  { label: string; className: string; Icon: typeof Radio; spin?: boolean }
 > = {
   mock: {
     label: 'Mock feed',
-    className: 'bg-brand-primary/10 text-brand-primary border border-brand-primary/20',
+    className:
+      'bg-brand-primary/10 text-brand-primary border border-brand-primary/20',
     Icon: Radio,
+  },
+  connecting: {
+    label: 'Connecting',
+    className: 'bg-slate-100 text-slate-700 border border-slate-200',
+    Icon: Loader2,
+    spin: true,
   },
   connected: {
     label: 'Connected',
@@ -27,6 +43,7 @@ const STATUS_STYLES: Record<
     label: 'Reconnecting',
     className: 'bg-amber-50 text-amber-800 border border-amber-200',
     Icon: RefreshCw,
+    spin: true,
   },
   disconnected: {
     label: 'Disconnected',
@@ -38,20 +55,29 @@ const STATUS_STYLES: Record<
 export function ConnectionIndicator({
   status,
   isMockMode,
+  feedStale = false,
 }: ConnectionIndicatorProps) {
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HTMLButtonElement | null>(null)
-  const { label, className, Icon } = STATUS_STYLES[status]
+  const { label, className, Icon, spin } = STATUS_STYLES[status]
 
   if (!isMockMode) {
     return (
-      <Badge className={`gap-1.5 px-2.5 py-1 ${className}`}>
-        <Icon
-          className={`h-3.5 w-3.5 ${status === 'reconnecting' ? 'animate-spin' : ''}`}
-          aria-hidden="true"
-        />
-        <span>{label}</span>
-      </Badge>
+      <div className="flex items-center gap-1.5">
+        {feedStale && (
+          <Badge className="gap-1 border border-amber-200 bg-amber-50 px-2 py-1 text-amber-800">
+            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Feed stale</span>
+          </Badge>
+        )}
+        <Badge className={`gap-1.5 px-2.5 py-1 ${className}`}>
+          <Icon
+            className={`h-3.5 w-3.5 ${spin ? 'animate-spin' : ''}`}
+            aria-hidden="true"
+          />
+          <span>{label}</span>
+        </Badge>
+      </div>
     )
   }
 

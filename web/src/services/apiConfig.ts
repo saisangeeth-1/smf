@@ -1,5 +1,29 @@
+export type DataSourceMode = 'mock' | 'live'
+
+export const DEFAULT_DATA_SOURCE_MODE: DataSourceMode = 'mock'
 export const DEFAULT_REQUEST_TIMEOUT_MS = 10_000
 export const WS_TELEMETRY_PATH = '/ws/telemetry'
+
+/**
+ * Validates `VITE_DATA_SOURCE` (`mock` | `live`), defaulting to `mock` when
+ * unset or empty and throwing a clear error for invalid values.
+ */
+export function parseDataSourceMode(
+  rawMode: string | undefined = import.meta.env.VITE_DATA_SOURCE,
+): DataSourceMode {
+  if (rawMode === undefined || rawMode.trim() === '') {
+    return DEFAULT_DATA_SOURCE_MODE
+  }
+
+  const normalized = rawMode.trim().toLowerCase()
+  if (normalized === 'mock' || normalized === 'live') {
+    return normalized
+  }
+
+  throw new Error(
+    `Invalid VITE_DATA_SOURCE="${rawMode}". Expected "mock" or "live".`,
+  )
+}
 
 /**
  * Returns the configured backend API base URL without trailing slashes.
