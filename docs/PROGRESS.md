@@ -192,6 +192,13 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] Network loss shows a connection warning; restore reloads the snapshot
 - [x] Map failure leaves the list usable (automated `FleetMap` error fallback + unit-tested list/store; live tile-block not simulated in browser)
 
+### B0 — Production Backend Foundation
+- [x] Separate `backend/` FastAPI package (`app/main.py`, `app/core/config.py`, `tests/test_app.py`, `Dockerfile`, `.dockerignore`, `requirements.txt`, `requirements-dev.txt`, `README.md`)
+- [x] Root `.env.example` and `compose.yaml` (`python:3.13.3-slim`, non-root `appuser`, `127.0.0.1:8000:8000`, dedicated `sjit_fleet_net`, healthcheck)
+- [x] `GET /api/health` (reporting `status: "ok"`, UTC `server_time`, `database: "not_configured"`, `mqtt: "not_configured"`) and `/docs` Swagger UI
+- [x] `docs/BACKEND-ROADMAP.md` (B0–B9 roadmap, agreed stack, confirmed requirements vs assumptions, unresolved API contract issues)
+- [x] Verified `docker compose config`, `docker compose up -d --build` (`sjit-fleet-backend` `healthy`), `http://127.0.0.1:8000/api/health`, `http://127.0.0.1:8000/docs`, `backend` `pytest` (`4` passed), `simulator` `pytest` (`16` passed), and `web` `typecheck`/`lint`/`vitest` (`60` passed)/`build`.
+
 ## Decisions log
 
 | Decision | Choice | Reason |

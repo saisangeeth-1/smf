@@ -1,0 +1,90 @@
+from __future__ import annotations
+
+import logging
+import sys
+from functools import lru_cache
+from typing import Annotated, Literal
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+EnvironmentType = Literal["development", "staging", "production", "test"]
+LogLevelType = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables or .env."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    app_name: str = Field(default="SJIT Smart Fleet Backend", min_length=1)
+    environment: EnvironmentType = "development"
+    log_level: LogLevelType = "INFO"
+    api_host: str = Field(default="0.0.0.0", min_length=1)
+    api_port: int = Field(default=8000, ge=1, le=65535)
+    api_prefix: str = Field(default="/api", min_length=1)
+    allowed_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: [
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            "http://localhost:4173",
+            "http://127.0.0.1:4173",
+        ]
+    )
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def normalize_log_level(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().upper()
+        return value
+
+    @field_validator("api_prefix")
+    @classmethod
+    def normalize_api_prefix(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned.startswith("/"):
+            cleaned = f"/{cleaned}"
+        return cleaned.rstrip("/") or "/api"
+
+    @field_validator("allowed_origins", mode="before")
+    @classmethod
+    def parse_allowed_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                return []
+            if raw.startswith("["):
+                import json
+
+                return json.loads(raw)
+            return [origin.strip() for origin in raw.split(",") if origin.strip()]
+        return value
+
+
+def configure_logging(log_level: LogLevelType) -> logging.Logger:
+    """Configure structured key-value stdout logging for the backend."""
+    formatter = logging.Formatter(
+        fmt="%(asctime)s level=%(levelname)s logger=%(name)s msg=%(message)s",
+        datefmt="%Y-%m-%dT%H:%M:%SZ",
+    )
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(formatter)
+
+    root_logger = logging.getLogger()
+    root_logger.handlers.clear()
+    root_logger.addHandler(handler)
+    root_logger.setLevel(getattr(logging, log_level))
+
+    return logging.getLogger("sjit.backend")
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached Settings instance."""
+    return Settings()
