@@ -96,7 +96,7 @@ const BusListRow = memo(function BusListRow({
           </div>
 
           <span className="shrink-0 text-xs font-semibold tabular-nums text-brand-text dark:text-slate-100">
-            {Math.round(speedKmh)} km/h
+            {speedKmh.toFixed(1)} km/h
           </span>
         </div>
 
@@ -204,7 +204,20 @@ export function BusList({
       </div>
 
       <ul className="flex-1 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800/80">
-        {filteredBuses.length === 0 ? (
+        {totalCount === 0 && !query.trim() && !statusFilter ? (
+          Array.from({ length: 4 }).map((_, idx) => (
+            <li key={idx} className="animate-pulse px-3 py-2.5" aria-hidden="true">
+              <div className="flex items-center justify-between">
+                <div className="h-3.5 w-24 rounded bg-slate-200 dark:bg-slate-800" />
+                <div className="h-3 w-12 rounded bg-slate-200 dark:bg-slate-800" />
+              </div>
+              <div className="mt-1.5 flex items-center justify-between">
+                <div className="h-2.5 w-32 rounded bg-slate-100 dark:bg-slate-800/70" />
+                <div className="h-2.5 w-10 rounded bg-slate-100 dark:bg-slate-800/70" />
+              </div>
+            </li>
+          ))
+        ) : filteredBuses.length === 0 ? (
           <li className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
             No matching buses
           </li>

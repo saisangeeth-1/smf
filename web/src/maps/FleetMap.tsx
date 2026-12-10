@@ -97,6 +97,7 @@ export function FleetMap({
   const appliedStyleThemeRef = useRef<ThemeMode>(theme)
 
   const [mapUnavailable, setMapUnavailable] = useState(false)
+  const [mapReady, setMapReady] = useState(false)
 
   const buses = useFleetStore((state) => state.buses)
   const routes = useFleetStore((state) => state.routes)
@@ -316,11 +317,27 @@ export function FleetMap({
               getBusIconId('offline'),
               getBusIconId('offline'),
             ],
-            'icon-size': ['case', ['get', 'selected'], 1.15, 0.9],
+            'icon-size': [
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              10,
+              ['case', ['get', 'selected'], 1.05, 0.56],
+              13,
+              ['case', ['get', 'selected'], 1.18, 0.78],
+              16,
+              ['case', ['get', 'selected'], 1.25, 0.95],
+            ],
             'icon-rotate': ['get', 'heading_deg'],
             'icon-rotation-alignment': 'map',
             'icon-allow-overlap': true,
             'icon-ignore-placement': true,
+            'symbol-sort-key': [
+              'case',
+              ['get', 'selected'],
+              100,
+              ['match', ['get', 'status'], 'offline', 40, 'stale', 30, 'stopped', 20, 10],
+            ],
           },
         })
       }
@@ -347,16 +364,18 @@ export function FleetMap({
             'text-anchor': 'top',
             'text-allow-overlap': false,
             'text-ignore-placement': false,
+            'symbol-sort-key': ['case', ['get', 'selected'], 100, 10],
           },
           paint: {
             'text-color': isDark ? '#F1F5F9' : '#14243B',
             'text-halo-color': isDark ? '#0F172A' : '#FFFFFF',
-            'text-halo-width': 1.5,
+            'text-halo-width': 2,
           },
         })
       }
 
       isLoadedRef.current = true
+      setMapReady(true)
     }
 
     map.on('style.load', ensureSourcesAndLayers)
@@ -739,6 +758,18 @@ export function FleetMap({
         )}
       </button>
 
+      {!mapReady && !mapUnavailable && (
+        <div
+          aria-live="polite"
+          className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center bg-slate-100/80 backdrop-blur-[1px] dark:bg-slate-900/80"
+        >
+          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white/95 px-3.5 py-2 text-xs font-medium text-slate-600 shadow-sm dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-300">
+            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-brand-primary dark:bg-emerald-400" />
+            <span>Loading map tiles...</span>
+          </div>
+        </div>
+      )}
+
       {mapUnavailable && (
         <div
           role="status"
@@ -749,11 +780,7 @@ export function FleetMap({
         </div>
       )}
 
-      <MapLegend
-        routes={routes}
-        showRoutes={showRoutes}
-        onToggleRoutes={onToggleRoutes}
-      />
+      <MapLegend routes={routes} />
     </div>
   )
 }

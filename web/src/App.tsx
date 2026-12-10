@@ -21,7 +21,9 @@ export function App() {
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [fleetPanelOpen, setFleetPanelOpen] = useState(true)
+  const [fleetPanelOpen, setFleetPanelOpen] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
+  )
   const [showRoutes, setShowRoutes] = useState(true)
   const [isMapExpanded, setIsMapExpanded] = useState(false)
   const [alertsOpen, setAlertsOpen] = useState(false)
@@ -302,7 +304,7 @@ export function App() {
             />
 
             {selectedReading && (
-              <div className="pointer-events-none hidden lg:absolute lg:right-3 lg:bottom-9 lg:z-20 lg:block">
+              <div className="pointer-events-none hidden lg:absolute lg:right-3 lg:bottom-11 lg:z-20 lg:block">
                 <BusDetailsPanel
                   reading={selectedReading}
                   routeName={selectedRouteName}
@@ -321,7 +323,7 @@ export function App() {
 
           {/* Mobile / tablet compact bottom vehicle details panel */}
           {selectedReading && (
-            <div className="max-h-[42vh] shrink-0 overflow-y-auto border-t border-slate-200 bg-brand-card p-2.5 lg:hidden dark:border-slate-800 dark:bg-slate-900">
+            <div className="max-h-[38vh] shrink-0 overflow-y-auto border-t border-slate-200 bg-brand-card p-2.5 lg:hidden dark:border-slate-800 dark:bg-slate-900">
               <BusDetailsPanel
                 reading={selectedReading}
                 routeName={selectedRouteName}

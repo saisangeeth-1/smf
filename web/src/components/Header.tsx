@@ -58,9 +58,10 @@ export function Header({
 
         <div className="min-w-0">
           <h1 className="truncate text-sm font-bold leading-tight text-brand-text sm:text-base dark:text-slate-100">
-            SJIT Smart Fleet Management
+            <span className="sm:hidden">SJIT Fleet</span>
+            <span className="hidden sm:inline">SJIT Smart Fleet Management</span>
           </h1>
-          <p className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400">
+          <p className="hidden truncate text-[11px] font-medium text-slate-500 sm:block dark:text-slate-400">
             St. Joseph&apos;s Institute of Technology
           </p>
         </div>

@@ -115,7 +115,7 @@ export function AlertsBell({
           ref={popoverRef}
           role="dialog"
           aria-label="Alerts"
-          className="absolute top-full right-0 z-40 mt-2 w-[calc(100vw-1.5rem)] max-w-sm rounded-xl border border-slate-200 bg-brand-card text-sm text-brand-text shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+          className="animate-popover-enter fixed top-14 right-3 z-50 w-[calc(100vw-1.5rem)] max-w-sm rounded-xl border border-slate-200 bg-brand-card text-sm text-brand-text shadow-lg sm:absolute sm:top-full sm:right-0 sm:mt-2 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
         >
           <div className="flex items-center justify-between border-b border-slate-200 px-3.5 py-2.5 dark:border-slate-800">
             <h2 className="font-semibold text-brand-primary dark:text-emerald-400">Alerts</h2>
@@ -124,7 +124,7 @@ export function AlertsBell({
                 type="button"
                 onClick={markAllAlertsRead}
                 disabled={unreadCount === 0}
-                className="font-medium text-brand-accent hover:underline disabled:pointer-events-none disabled:opacity-40 dark:text-blue-400"
+                className="font-medium text-brand-accent hover:underline disabled:pointer-events-none disabled:text-slate-400 disabled:opacity-60 dark:text-blue-400 dark:disabled:text-slate-600"
               >
                 Mark all read
               </button>

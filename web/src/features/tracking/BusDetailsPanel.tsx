@@ -101,8 +101,9 @@ export function BusDetailsPanel({
 
   return (
     <aside
+      key={`${reading.bus_id}-${status}`}
       aria-label={`Details for ${reading.bus_id}`}
-      className="pointer-events-auto rounded-xl border border-slate-200 bg-brand-card/98 p-3.5 text-brand-text shadow-lg backdrop-blur-xs lg:w-[324px] dark:border-slate-700 dark:bg-slate-900/98 dark:text-slate-100"
+      className="animate-status-highlight pointer-events-auto rounded-xl border border-slate-200 bg-brand-card/98 p-3.5 text-brand-text shadow-lg backdrop-blur-xs lg:w-[324px] dark:border-slate-700 dark:bg-slate-900/98 dark:text-slate-100"
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
