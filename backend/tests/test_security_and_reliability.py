@@ -360,7 +360,115 @@ def test_auth_protection_login_logout_revocation_and_ws(security_db: str) -> Non
         assert replay.status_code == 401
 
 
+def test_production_settings_fail_fast_validation() -> None:
+    from pydantic import ValidationError
+
+    # Missing explicit JWT_SECRET_KEY in production fails
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            environment="production",
+            auth_cookie_secure=True,
+            database_url="postgresql+psycopg://u:strong_pw@postgres:5432/db",
+            mqtt_password="strong_mqtt_pw",
+            allowed_origins=["https://fleet.sjit.ac.in"],
+        )
+
+    # AUTH_COOKIE_SECURE=false fails in production
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            environment="production",
+            jwt_secret_key="prod-secret-key-at-least-32-bytes-long",
+            auth_cookie_secure=False,
+            database_url="postgresql+psycopg://u:strong_pw@postgres:5432/db",
+            mqtt_password="strong_mqtt_pw",
+            allowed_origins=["https://fleet.sjit.ac.in"],
+        )
+
+    # Default dev DB/MQTT passwords fail in production
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            environment="production",
+            jwt_secret_key="prod-secret-key-at-least-32-bytes-long",
+            auth_cookie_secure=True,
+            database_url="postgresql+psycopg://sjit_fleet:sjit_fleet_dev@postgres:5432/sjit_fleet",
+            mqtt_password="strong_mqtt_pw",
+            allowed_origins=["https://fleet.sjit.ac.in"],
+        )
+
+    # Wildcard '*' origin fails in production
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None,
+            environment="production",
+            jwt_secret_key="prod-secret-key-at-least-32-bytes-long",
+            auth_cookie_secure=True,
+            database_url="postgresql+psycopg://u:strong_pw@postgres:5432/db",
+            mqtt_password="strong_mqtt_pw",
+            allowed_origins=["*"],
+        )
+
+    # Valid production config succeeds
+    ok = Settings(
+        _env_file=None,
+        environment="production",
+        jwt_secret_key="prod-secret-key-at-least-32-bytes-long",
+        auth_cookie_secure=True,
+        database_url="postgresql+psycopg://u:strong_pw@postgres:5432/db",
+        mqtt_password="strong_mqtt_pw",
+        allowed_origins=["https://fleet.sjit.ac.in"],
+    )
+    assert ok.environment == "production"
+
+
+def test_active_websocket_revocation_on_logout_and_expiry(security_db: str) -> None:
+    app = create_app(
+        Settings(
+            _env_file=None,
+            environment="test",
+            database_url=security_db,
+            require_auth=True,
+            jwt_secret_key="test-ws-revoke-secret-at-least-32-bytes",
+        ),
+        enable_mqtt=False,
+    )
+
+    with TestClient(app) as client:
+        login_resp = client.post(
+            "/api/auth/login",
+            json={"username": "admin_test", "password": "SjitTestPass#2026"},
+        )
+        assert login_resp.status_code == 200
+
+        with client.websocket_connect("/ws/telemetry") as ws:
+            assert app.state.ws_manager.client_count == 1
+            logout_resp = client.post("/api/auth/logout")
+            assert logout_resp.status_code == 200
+            with pytest.raises(WebSocketDisconnect) as exc_info:
+                ws.receive_json()
+            assert exc_info.value.code == 4401
+        assert app.state.ws_manager.client_count == 0
+
+        # Expiry disconnection check
+        login_resp2 = client.post(
+            "/api/auth/login",
+            json={"username": "admin_test", "password": "SjitTestPass#2026"},
+        )
+        assert login_resp2.status_code == 200
+        with client.websocket_connect("/ws/telemetry") as ws2:
+            assert app.state.ws_manager.client_count == 1
+            future_ts = datetime.now(timezone.utc).timestamp() + 999999
+            closed = asyncio.run(app.state.ws_manager.disconnect_expired(now_ts=future_ts))
+            assert closed == 1
+            with pytest.raises(WebSocketDisconnect) as exc_info2:
+                ws2.receive_json()
+            assert exc_info2.value.code == 4401
+
+
 def test_alembic_0002_downgrade_and_upgrade(security_db: str) -> None:
     cfg = _alembic_config(security_db)
     command.downgrade(cfg, "0001_initial_fleet_schema")
     command.upgrade(cfg, "head")
+

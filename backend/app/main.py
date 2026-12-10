@@ -78,7 +78,9 @@ def create_app(
                     )
                 except asyncio.TimeoutError:
                     if ws_manager.client_count > 0:
-                        ws_manager.broadcast_heartbeat()
+                        await ws_manager.disconnect_expired()
+                        if ws_manager.client_count > 0:
+                            ws_manager.broadcast_heartbeat()
 
         heartbeat_task = asyncio.create_task(_heartbeat_loop())
 

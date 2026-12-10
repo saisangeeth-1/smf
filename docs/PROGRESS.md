@@ -236,6 +236,12 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] **Fault Recovery & Scale Benchmarks**: Verified `SIGKILL` backend restart, Mosquitto restart persistence, PostgreSQL outage (`503` + recovery), duplicate/OOO/invalid-GPS, 120-bus burst (`120/120`), isolated queue saturation (`10` dropped + recovery), 3 concurrent WS clients (`5/5` each), and disposable `sjit_fleet_bench` (`100k` @ `1.24s` / `49.08 MiB`, `1M` @ `14.95s` / `337.16 MiB`, `latest=0.034ms`, `bus_1d=2.795ms`, `range_1h=7.295ms`).
 - [x] **Security, Browser & Docs**: Verified all security controls, authenticated 120-bus browser workflow (login, live movement, search `BUS_042`, alerts, multi-tab cookie reuse, sign-out), restored mock mode, and created `docs/BACKEND-BENCHMARK.md`.
 
+### B8 — Production Deployment Preparation and Final Software Acceptance
+- [x] **Production Compose & Nginx HTTPS/WSS**: Created `compose.prod.yaml`, multi-stage `nginx/Dockerfile` (`VITE_DATA_SOURCE=live`, `VITE_API_BASE_URL=""` same-origin), `nginx/nginx.conf` + `nginx/security_headers.conf` (TLS 1.2/1.3, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `/api/` & `/ws/telemetry` proxy), and `mosquitto/config/mosquitto_prod.conf` (TLS `8883` only, plaintext `1883` disabled).
+- [x] **Production Security & WS Revocation**: Added fail-fast `Settings` validation for `ENVIRONMENT=production` (requires explicit `JWT_SECRET_KEY`, `AUTH_COOKIE_SECURE=true`, no dev passwords, no `*` origin), active WebSocket disconnection on `POST /api/auth/logout` (`4401`) and token expiry (`disconnect_expired`), and verified `npm audit --omit=dev` (`0` vulnerabilities).
+- [x] **Automated Maintenance & Monitoring**: Created `ops/db_maintenance.{ps1,sh}`, `ops/backup_db.{ps1,sh}`, and `ops/check_status.{ps1,sh}`; verified `ensure-partitions`, `prune` dry-run, binary `pg_dump` (`74.2 KB`), and disposable `pg_restore` (`120` buses, `1` admin).
+- [x] **Local Acceptance & Docs**: Verified `127.0.0.1:1883` closed, `Secure; HttpOnly; SameSite=lax` cookie, `WSS` telemetry & `4401` logout revocation, `120` buses across container restarts (`~213.78 MiB` combined RAM), and created `DEPLOYMENT-GUIDE.md`, `PRODUCTION-CHECKLIST.md`, `OPERATIONS-GUIDE.md`, `FINAL-SYSTEM-REPORT.md`. (Note: built-in webview browser rejected untrusted local dev CA with `net::ERR_CERT_AUTHORITY_INVALID`.)
+
 ## Decisions log
 
 | Decision | Choice | Reason |

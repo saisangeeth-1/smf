@@ -14,3 +14,10 @@ mosquitto/certs/*.srl
 mosquitto/certs/*.csr
 mosquitto/certs/*.cnf
 mosquitto/config/pwfile
+nginx/certs/*.crt
+nginx/certs/*.key
+nginx/certs/*.srl
+nginx/certs/*.csr
+nginx/certs/*.cnf
+.env.prod
+backups/

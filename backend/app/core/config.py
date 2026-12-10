@@ -6,7 +6,7 @@ import sys
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, PrivateAttr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 EnvironmentType = Literal["development", "staging", "production", "test"]
@@ -61,7 +61,10 @@ class Settings(BaseSettings):
 
     # Authentication & Session settings
     require_auth: bool = True
-    jwt_secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(32), min_length=16)
+    jwt_secret_key: str = Field(
+        default_factory=lambda: f"ephemeral-dev-only-{secrets.token_urlsafe(32)}",
+        min_length=16,
+    )
     jwt_expire_minutes: int = Field(default=480, ge=1, le=10080)
     auth_cookie_name: str = Field(default="sjit_session", min_length=1)
     auth_cookie_secure: bool = False
@@ -76,8 +79,28 @@ class Settings(BaseSettings):
     @classmethod
     def default_ephemeral_jwt_secret(cls, value: object) -> object:
         if value is None or (isinstance(value, str) and not value.strip()):
-            return secrets.token_urlsafe(32)
+            return f"ephemeral-dev-only-{secrets.token_urlsafe(32)}"
         return value
+
+    @model_validator(mode="after")
+    def validate_production_security(self) -> Settings:
+        if self.environment != "production":
+            return self
+        if self.jwt_secret_key.startswith("ephemeral-dev-only-"):
+            raise ValueError("JWT_SECRET_KEY must be explicitly set in production.")
+        if not self.require_auth:
+            raise ValueError("REQUIRE_AUTH must be true in production.")
+        if not self.auth_cookie_secure:
+            raise ValueError("AUTH_COOKIE_SECURE must be true in production.")
+        if len(self.jwt_secret_key) < 32:
+            raise ValueError("JWT_SECRET_KEY must be at least 32 characters in production.")
+        if "sjit_fleet_dev" in self.database_url:
+            raise ValueError("Default development database password cannot be used in production.")
+        if self.mqtt_password == "sjit_mqtt_dev":
+            raise ValueError("Default development MQTT password cannot be used in production.")
+        if not self.allowed_origins or "*" in self.allowed_origins:
+            raise ValueError("Explicit ALLOWED_ORIGINS without '*' are required in production.")
+        return self
 
     @field_validator("log_level", mode="before")
     @classmethod

@@ -119,7 +119,7 @@ async def _resolve_admin_from_token(
     token: str | None,
     settings: Settings,
     session_factory: Any,
-) -> AdminUser | None:
+) -> tuple[AdminUser, dict[str, Any]] | None:
     if not token:
         return None
     try:
@@ -137,7 +137,7 @@ async def _resolve_admin_from_token(
         ).scalar_one_or_none()
         if user is None or not user.is_active or user.token_version != token_version:
             return None
-        return user
+        return user, payload
 
 
 async def get_current_admin(request: Request) -> AdminUser:
@@ -156,18 +156,18 @@ async def get_current_admin(request: Request) -> AdminUser:
         cookie_value=request.cookies.get(settings.auth_cookie_name),
         authorization_header=request.headers.get("authorization"),
     )
-    user = await _resolve_admin_from_token(
+    resolved = await _resolve_admin_from_token(
         token,
         settings,
         request.app.state.db_session_factory,
     )
-    if user is None:
+    if resolved is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return user
+    return resolved[0]
 
 
 def is_allowed_origin(origin: str | None, settings: Settings) -> bool:
@@ -179,30 +179,36 @@ def is_allowed_origin(origin: str | None, settings: Settings) -> bool:
     return normalized in allowed
 
 
-async def authenticate_websocket(websocket: WebSocket) -> AdminUser:
+async def authenticate_websocket(websocket: WebSocket) -> tuple[AdminUser, float | None]:
     """Validate WebSocket origin and session via HttpOnly cookie or Authorization header."""
     settings: Settings = websocket.app.state.settings
     if not is_allowed_origin(websocket.headers.get("origin"), settings):
         raise WebSocketAuthError("Untrusted WebSocket origin")
 
     if not settings.require_auth:
-        return AdminUser(
-            id=0,
-            username="dev-bypass",
-            password_hash="",
-            is_active=True,
-            token_version=0,
+        return (
+            AdminUser(
+                id=0,
+                username="dev-bypass",
+                password_hash="",
+                is_active=True,
+                token_version=0,
+            ),
+            None,
         )
 
     token = _extract_token_from_headers_or_cookies(
         cookie_value=websocket.cookies.get(settings.auth_cookie_name),
         authorization_header=websocket.headers.get("authorization"),
     )
-    user = await _resolve_admin_from_token(
+    resolved = await _resolve_admin_from_token(
         token,
         settings,
         websocket.app.state.db_session_factory,
     )
-    if user is None:
+    if resolved is None:
         raise WebSocketAuthError("WebSocket authentication required")
-    return user
+    user, payload = resolved
+    exp_raw = payload.get("exp")
+    exp_ts = float(exp_raw) if exp_raw is not None else None
+    return user, exp_ts

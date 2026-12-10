@@ -197,6 +197,13 @@ async def logout(
             if db_user is not None:
                 db_user.token_version += 1
                 await session.commit()
+        ws_manager = getattr(request.app.state, "ws_manager", None)
+        if ws_manager is not None:
+            await ws_manager.disconnect_user(
+                user_id=admin.id,
+                code=4401,
+                reason="Session logged out",
+            )
 
     response.delete_cookie(
         key=settings.auth_cookie_name,
@@ -303,14 +310,18 @@ async def get_latest_positions(
 
 async def ws_telemetry_handler(websocket: WebSocket) -> None:
     try:
-        await authenticate_websocket(websocket)
+        admin, exp_ts = await authenticate_websocket(websocket)
     except WebSocketAuthError:
         await websocket.close(code=4401)
         return
 
     ws_manager = websocket.app.state.ws_manager
     await websocket.accept()
-    queue = ws_manager.register(websocket)
+    queue = ws_manager.register(
+        websocket,
+        user_id=admin.id if admin.id > 0 else None,
+        expires_at_ts=exp_ts,
+    )
 
     async def _writer() -> None:
         while True:
