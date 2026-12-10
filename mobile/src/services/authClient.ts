@@ -5,6 +5,7 @@ const TOKEN_STORAGE_KEY = 'sjit_fleet_jwt_token'
 export interface AuthSession {
   username: string
   expires_at?: string | null
+  access_token?: string | null
 }
 
 export class AuthClientError extends Error {
@@ -74,6 +75,7 @@ export async function loginAdmin(
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      'X-Auth-Mode': 'bearer',
     },
     body: JSON.stringify({ username, password }),
   })
@@ -90,11 +92,18 @@ export async function loginAdmin(
     throw new AuthClientError(detail, response.status)
   }
 
-  const token = extractSessionToken(response.headers.get('set-cookie'))
+  const data = (await response.json()) as AuthSession
+  const token =
+    (typeof data.access_token === 'string' && data.access_token.trim()
+      ? data.access_token.trim()
+      : null) ?? extractSessionToken(response.headers.get('set-cookie'))
   if (token) {
     await SecureStore.setItemAsync(TOKEN_STORAGE_KEY, token)
   }
-  return (await response.json()) as AuthSession
+  return {
+    username: data.username,
+    expires_at: data.expires_at ?? null,
+  }
 }
 
 export async function logoutAdmin(baseUrl: string): Promise<void> {

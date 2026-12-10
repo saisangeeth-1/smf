@@ -66,6 +66,7 @@ class LoginRequest(BaseModel):
 class AuthUserOut(BaseModel):
     username: str
     expires_at: str | None = None
+    access_token: str | None = None
 
 
 def _iso_utc(dt: Any) -> str:
@@ -167,7 +168,14 @@ async def login(
         max_age=settings.jwt_expire_minutes * 60,
         path="/",
     )
-    return AuthUserOut(username=user.username, expires_at=_iso_utc(expires_at))
+    # Only return access_token in JSON when explicitly requested by a native mobile client.
+    # Web browsers never send X-Auth-Mode: bearer, preserving HttpOnly cookie isolation.
+    include_bearer = request.headers.get("x-auth-mode", "").strip().lower() == "bearer"
+    return AuthUserOut(
+        username=user.username,
+        expires_at=_iso_utc(expires_at),
+        access_token=token if include_bearer else None,
+    )
 
 
 @router.post("/auth/logout", tags=["auth"])
