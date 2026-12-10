@@ -1,5 +1,7 @@
 import { RotateCcw, WifiOff } from 'lucide-react'
+import { motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
+import { popoverVariant } from '../motion/variants'
 import {
   getMockSettings,
   resetMockSettings,
@@ -46,7 +48,7 @@ export function DemoControlsPopover({
   const popoverRef = useRef<HTMLDivElement | null>(null)
   const [settings, setSettings] = useState<MockSettings>(() => getMockSettings())
   const [nowMs, setNowMs] = useState(() => Date.now())
-  const [readingsPerSec, setReadingsPerSec] = useState(0)
+  const [readingsPerSec, setReadingsPerSec] = useState<number | null>(null)
 
   const counters = useFleetStore((state) => state.counters)
   const busCount = useFleetStore((state) => Object.keys(state.buses).length)
@@ -70,9 +72,11 @@ export function DemoControlsPopover({
         history.shift()
       }
       const oldest = history[0]
-      const elapsedSec = Math.max(1, (now - oldest.timeMs) / 1000)
-      const delta = Math.max(0, currentAccepted - oldest.accepted)
-      setReadingsPerSec(Math.round(delta / elapsedSec))
+      const elapsedSec = (now - oldest.timeMs) / 1000
+      if (elapsedSec >= 0.8) {
+        const delta = Math.max(0, currentAccepted - oldest.accepted)
+        setReadingsPerSec(Math.round(delta / elapsedSec))
+      }
       setNowMs(now)
     }, 1000)
     return () => clearInterval(id)
@@ -115,11 +119,16 @@ export function DemoControlsPopover({
   const isNetworkDropped = dropRemainingSec > 0
 
   return (
-    <div
+    <motion.div
       ref={popoverRef}
+      variants={popoverVariant}
+      initial="hidden"
+      animate="visible"
+      exit="exit"
+      style={{ transformOrigin: 'top right' }}
       role="dialog"
       aria-label="Demo controls"
-      className="absolute top-full right-0 z-40 mt-2 w-[calc(100vw-1.5rem)] max-w-sm rounded-xl border border-slate-200 bg-brand-card p-4 text-sm text-brand-text shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+      className="absolute top-full right-0 z-50 mt-2 w-[calc(100vw-1.5rem)] max-w-sm rounded-xl border border-slate-200 bg-brand-card p-4 text-sm text-brand-text shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
     >
       <div className="flex items-center justify-between border-b border-slate-200 pb-2.5 dark:border-slate-800">
         <h2 className="font-semibold text-brand-primary dark:text-emerald-400">Demo controls</h2>
@@ -243,7 +252,7 @@ export function DemoControlsPopover({
             <div className="flex justify-between">
               <span className="text-slate-500 dark:text-slate-400">Rate</span>
               <span className="font-medium tabular-nums">
-                {readingsPerSec}/s
+                {readingsPerSec === null ? 'Measuring…' : `${readingsPerSec}/s`}
               </span>
             </div>
             <div className="flex justify-between">
@@ -271,6 +280,6 @@ export function DemoControlsPopover({
           </div>
         </div>
       </div>
-    </div>
+    </motion.div>
   )
 }

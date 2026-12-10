@@ -1,6 +1,8 @@
 import { Search } from 'lucide-react'
-import { memo, useMemo, useState } from 'react'
+import { motion } from 'motion/react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { Input } from '../../components/ui/Input'
+import { SPRING_SNAPPY } from '../../motion/variants'
 import type { TelemetryReading } from '../../types/telemetry'
 import { formatRelativeAge } from '../../utils/format'
 import { computeBusStatus, type BusStatus } from '../../utils/status'
@@ -29,6 +31,7 @@ interface BusListRowProps {
   speedKmh: number
   lastSeen: string
   isSelected: boolean
+  entranceDelay?: number
   onSelect: (busId: string) => void
 }
 
@@ -53,14 +56,33 @@ const BusListRow = memo(function BusListRow({
   speedKmh,
   lastSeen,
   isSelected,
+  entranceDelay,
   onSelect,
 }: BusListRowProps) {
   const statusMeta = STATUS_BADGE_META[status]
   const routeCode = getShortRouteCode(routeId)
 
   return (
-    <li>
-      <button
+    <motion.li
+      initial={entranceDelay !== undefined ? { opacity: 0, x: -8 } : false}
+      animate={{ opacity: 1, x: 0 }}
+      transition={
+        entranceDelay !== undefined
+          ? { duration: 0.24, delay: entranceDelay }
+          : undefined
+      }
+      className="relative"
+    >
+      {isSelected && (
+        <motion.span
+          layoutId="selected-bus-accent"
+          transition={SPRING_SNAPPY}
+          className="pointer-events-none absolute top-1.5 bottom-1.5 left-0 z-10 w-1 rounded-r bg-brand-accent dark:bg-blue-400"
+          aria-hidden="true"
+        />
+      )}
+      <motion.button
+        whileTap={{ scale: 0.99 }}
         type="button"
         onClick={() => onSelect(busId)}
         aria-current={isSelected ? 'true' : undefined}
@@ -96,7 +118,7 @@ const BusListRow = memo(function BusListRow({
           </div>
 
           <span className="shrink-0 text-xs font-semibold tabular-nums text-brand-text dark:text-slate-100">
-            {Math.round(speedKmh)} km/h
+            {speedKmh.toFixed(1)} km/h
           </span>
         </div>
 
@@ -126,8 +148,8 @@ const BusListRow = memo(function BusListRow({
             <span>{lastSeen}</span>
           </span>
         </div>
-      </button>
-    </li>
+      </motion.button>
+    </motion.li>
   )
 })
 
@@ -144,6 +166,17 @@ export function BusList({
   onSelectBus,
 }: BusListProps) {
   const [query, setQuery] = useState('')
+  const [hasStaggered, setHasStaggered] = useState(false)
+  const totalCount = Object.keys(buses).length
+
+  useEffect(() => {
+    if (totalCount > 0 && !hasStaggered) {
+      const id = setTimeout(() => {
+        setHasStaggered(true)
+      }, 450)
+      return () => clearTimeout(id)
+    }
+  }, [totalCount, hasStaggered])
   const normalizedQuery = query.trim().toLowerCase()
 
   const sortedBuses = useMemo(
@@ -171,8 +204,6 @@ export function BusList({
         registration.toLowerCase().includes(normalizedQuery))
     )
   })
-
-  const totalCount = sortedBuses.length
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -204,12 +235,25 @@ export function BusList({
       </div>
 
       <ul className="flex-1 divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800/80">
-        {filteredBuses.length === 0 ? (
+        {totalCount === 0 && !query.trim() && !statusFilter ? (
+          Array.from({ length: 4 }).map((_, idx) => (
+            <li key={idx} className="animate-pulse px-3 py-2.5" aria-hidden="true">
+              <div className="flex items-center justify-between">
+                <div className="h-3.5 w-24 rounded bg-slate-200 dark:bg-slate-800" />
+                <div className="h-3 w-12 rounded bg-slate-200 dark:bg-slate-800" />
+              </div>
+              <div className="mt-1.5 flex items-center justify-between">
+                <div className="h-2.5 w-32 rounded bg-slate-100 dark:bg-slate-800/70" />
+                <div className="h-2.5 w-10 rounded bg-slate-100 dark:bg-slate-800/70" />
+              </div>
+            </li>
+          ))
+        ) : filteredBuses.length === 0 ? (
           <li className="p-6 text-center text-xs text-slate-500 dark:text-slate-400">
             No matching buses
           </li>
         ) : (
-          filteredBuses.map((reading) => {
+          filteredBuses.map((reading, index) => {
             const routeName = busRoutes[reading.bus_id] ?? 'Unregistered'
             const routeId = busRouteIds[reading.bus_id]
             const routeColour = routeId ? routeColours[routeId] : undefined
@@ -220,6 +264,8 @@ export function BusList({
               nowMs,
               serverOffsetMs,
             )
+            const entranceDelay =
+              !hasStaggered && index < 12 ? 0.22 + index * 0.024 : undefined
 
             return (
               <BusListRow
@@ -233,6 +279,7 @@ export function BusList({
                 speedKmh={reading.speed_kmh}
                 lastSeen={lastSeen}
                 isSelected={reading.bus_id === selectedBusId}
+                entranceDelay={entranceDelay}
                 onSelect={onSelectBus}
               />
             )

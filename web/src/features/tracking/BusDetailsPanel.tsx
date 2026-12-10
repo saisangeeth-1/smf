@@ -9,8 +9,10 @@ import {
   X,
   AlertTriangle,
 } from 'lucide-react'
+import { motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { Button } from '../../components/ui/Button'
+import { SPRING_SNAPPY } from '../../motion/variants'
 import type { TelemetryReading } from '../../types/telemetry'
 import { formatRelativeAge, formatTime } from '../../utils/format'
 import { computeBusStatus } from '../../utils/status'
@@ -101,8 +103,9 @@ export function BusDetailsPanel({
 
   return (
     <aside
+      key={`${reading.bus_id}-${status}`}
       aria-label={`Details for ${reading.bus_id}`}
-      className="pointer-events-auto rounded-xl border border-slate-200 bg-brand-card/98 p-3.5 text-brand-text shadow-lg backdrop-blur-xs lg:w-[324px] dark:border-slate-700 dark:bg-slate-900/98 dark:text-slate-100"
+      className="animate-status-highlight pointer-events-auto rounded-xl border border-slate-200 bg-brand-card/98 p-3.5 text-brand-text shadow-lg backdrop-blur-xs lg:w-[324px] dark:border-slate-700 dark:bg-slate-900/98 dark:text-slate-100"
     >
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
@@ -242,33 +245,37 @@ export function BusDetailsPanel({
 
       {/* Actions: Follow bus & Copy location */}
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <Button
-          variant={followBus ? 'default' : 'outline'}
-          onClick={() => onToggleFollow(!followBus)}
-          aria-pressed={followBus}
-          className="h-8 text-xs"
-        >
-          <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>{followBus ? 'Following' : 'Follow bus'}</span>
-        </Button>
+        <motion.div whileTap={{ scale: 0.96 }} transition={SPRING_SNAPPY}>
+          <Button
+            variant={followBus ? 'default' : 'outline'}
+            onClick={() => onToggleFollow(!followBus)}
+            aria-pressed={followBus}
+            className="h-8 w-full text-xs"
+          >
+            <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{followBus ? 'Following' : 'Follow bus'}</span>
+          </Button>
+        </motion.div>
 
-        <Button
-          variant="outline"
-          onClick={() => void handleCopyCoords()}
-          className="h-8 text-xs"
-        >
-          {copied ? (
-            <>
-              <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-              <span className="text-emerald-700 dark:text-emerald-300">Copied</span>
-            </>
-          ) : (
-            <>
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Copy location</span>
-            </>
-          )}
-        </Button>
+        <motion.div whileTap={{ scale: 0.96 }}>
+          <Button
+            variant="outline"
+            onClick={() => void handleCopyCoords()}
+            className="h-8 w-full text-xs"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                <span className="text-emerald-700 dark:text-emerald-300">Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Copy location</span>
+              </>
+            )}
+          </Button>
+        </motion.div>
       </div>
     </aside>
   )

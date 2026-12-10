@@ -173,8 +173,9 @@ export function Sidebar({
               setSettingsOpen(false)
               onCloseMobile()
             }}
+            aria-current={!settingsOpen ? 'page' : undefined}
             title={collapsed ? 'Live Tracking' : undefined}
-            className={`flex w-full items-center rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors ${
+            className={`flex w-full items-center rounded-lg px-2.5 py-2 text-xs font-semibold transition-colors active:scale-[0.98] ${
               collapsed ? 'justify-center' : 'gap-2.5'
             } bg-brand-primary/10 text-brand-primary dark:bg-emerald-950/60 dark:text-emerald-300`}
           >
@@ -189,7 +190,7 @@ export function Sidebar({
               onCloseMobile()
             }}
             title={collapsed ? 'Alerts' : undefined}
-            className={`flex w-full items-center rounded-lg px-2.5 py-2 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-brand-text dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100 ${
+            className={`flex w-full items-center rounded-lg px-2.5 py-2 text-xs font-medium text-slate-600 transition-colors active:scale-[0.98] hover:bg-slate-100 hover:text-brand-text dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100 ${
               collapsed ? 'justify-center' : 'justify-between'
             }`}
           >
@@ -209,7 +210,7 @@ export function Sidebar({
             onClick={() => setSettingsOpen((prev) => !prev)}
             aria-expanded={settingsOpen}
             title={collapsed ? 'Map settings' : undefined}
-            className={`flex w-full items-center rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+            className={`flex w-full items-center rounded-lg px-2.5 py-2 text-xs font-medium transition-colors active:scale-[0.98] ${
               collapsed ? 'justify-center' : 'gap-2.5'
             } ${
               settingsOpen
