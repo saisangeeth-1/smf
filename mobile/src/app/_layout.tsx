@@ -1,18 +1,115 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { DarkTheme, DefaultTheme, Tabs, ThemeProvider } from 'expo-router'
+import * as SplashScreen from 'expo-splash-screen'
+import { Bell, Bus, MapPin, Settings } from 'lucide-react-native'
+import { useEffect } from 'react'
+import { StyleSheet } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { LoginModal } from '../components/LoginModal'
+import { useAppTheme } from '../constants/branding'
+import {
+  startFleetController,
+  stopFleetController,
+} from '../services/fleetController'
+import { useFleetStore } from '../stores/fleetStore'
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+SplashScreen.preventAutoHideAsync().catch(() => undefined)
 
-SplashScreen.preventAutoHideAsync();
+export default function RootLayout() {
+  const { isDark, colors } = useAppTheme()
+  const dataSourceMode = useFleetStore((s) => s.dataSourceMode)
+  const authState = useFleetStore((s) => s.authState)
+  const alerts = useFleetStore((s) => s.alerts)
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+  const unreadCount = alerts.reduce((acc, a) => (a.read ? acc : acc + 1), 0)
+
+  useEffect(() => {
+    void startFleetController().finally(() => {
+      SplashScreen.hideAsync().catch(() => undefined)
+    })
+    return () => {
+      stopFleetController()
+    }
+  }, [dataSourceMode])
+
+  const showLogin =
+    dataSourceMode === 'live' && authState === 'unauthenticated'
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
-  );
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
+          {showLogin ? (
+            <LoginModal />
+          ) : (
+            <Tabs
+              screenOptions={{
+                headerShown: false,
+                tabBarActiveTintColor: colors.primary,
+                tabBarInactiveTintColor: colors.muted,
+                tabBarStyle: {
+                  backgroundColor: colors.card,
+                  borderTopColor: colors.border,
+                },
+                tabBarLabelStyle: {
+                  fontSize: 11,
+                  fontWeight: '600',
+                },
+              }}
+            >
+              <Tabs.Screen
+                name="index"
+                options={{
+                  title: 'Map',
+                  tabBarIcon: ({ color, size }) => (
+                    <MapPin size={size} color={color} />
+                  ),
+                }}
+              />
+              <Tabs.Screen
+                name="fleet"
+                options={{
+                  title: 'Fleet',
+                  tabBarIcon: ({ color, size }) => (
+                    <Bus size={size} color={color} />
+                  ),
+                }}
+              />
+              <Tabs.Screen
+                name="alerts"
+                options={{
+                  title: 'Alerts',
+                  tabBarBadge: unreadCount > 0 ? unreadCount : undefined,
+                  tabBarIcon: ({ color, size }) => (
+                    <Bell size={size} color={color} />
+                  ),
+                }}
+              />
+              <Tabs.Screen
+                name="settings"
+                options={{
+                  title: 'Settings',
+                  tabBarIcon: ({ color, size }) => (
+                    <Settings size={size} color={color} />
+                  ),
+                }}
+              />
+              <Tabs.Screen
+                name="explore"
+                options={{
+                  href: null,
+                }}
+              />
+            </Tabs>
+          )}
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  )
 }
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+  },
+})
