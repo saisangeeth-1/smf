@@ -90,6 +90,7 @@ export function createRestClient(
     try {
       const response = await fetchImpl(url, {
         method: 'GET',
+        credentials: 'include',
         headers: { Accept: 'application/json' },
         signal: controller.signal,
       })

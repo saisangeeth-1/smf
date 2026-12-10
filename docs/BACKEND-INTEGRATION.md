@@ -100,3 +100,5 @@ Open `http://localhost:5173/` and verify **Connected** / **Live connected** and 
 - **`/api/health` returns `503` with `mqtt: "disconnected"`**: Check `docker compose ps` and `docker compose logs mosquitto`.
 - **`rejected_unregistered` increments**: Run `docker compose exec -T backend python -m app.db.seed` so `BUS_001`..`BUS_120` and `DEV_001`..`DEV_120` exist in PostgreSQL.
 - **Anonymous MQTT publish fails**: Expected (`allow_anonymous false`); use `sjit_sim` / `sjit_sim_dev` from `.env.example`.
+- **401 Unauthorized on `/api/buses` or `/api/positions/latest`**: Provision an admin user (`docker compose exec backend python -m app.db.provision_admin --username sjit_admin`) and sign in via `POST /api/auth/login` or the dashboard login screen (`live` mode).
+- **Local MQTT TLS (8883)**: Run `.\mosquitto\certs\generate_dev_certs.ps1` once before starting Mosquitto, then pass `--tls --ca-certs mosquitto\certs\ca.crt --port 8883` to `simulator/mqtt_publisher.py`. See `docs/SECURITY-AND-RELIABILITY.md`.

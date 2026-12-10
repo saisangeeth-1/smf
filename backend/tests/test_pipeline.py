@@ -214,7 +214,12 @@ def test_ingestion_validation_dedupe_ooo_and_gps_invalid(pipeline_db: str) -> No
 
 def test_rest_api_and_websocket_pipeline(pipeline_db: str) -> None:
     app = create_app(
-        Settings(_env_file=None, environment="test", database_url=pipeline_db),
+        Settings(
+            _env_file=None,
+            environment="test",
+            database_url=pipeline_db,
+            require_auth=False,
+        ),
         enable_mqtt=False,
     )
 
@@ -242,6 +247,8 @@ def test_rest_api_and_websocket_pipeline(pipeline_db: str) -> None:
         # Health reports degraded (503) when MQTT client is disconnected
         fake_mqtt = MagicMock()
         fake_mqtt.is_connected = False
+        fake_mqtt.ack_sent = 0
+        fake_mqtt.ack_skipped_stale = 0
         app.state.mqtt_client = fake_mqtt
         assert client.get("/api/health").status_code == 503
         assert client.get("/api/health").json()["dependencies"]["mqtt"] == "disconnected"

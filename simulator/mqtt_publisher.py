@@ -3,7 +3,9 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
+import ssl
 import sys
 import time
 
@@ -31,6 +33,9 @@ def run_publisher(
     topic_prefix: str = "sjit/fleet",
     duration_s: float = 0.0,
     inject_faults: bool = False,
+    tls: bool = False,
+    ca_certs: str = "",
+    client_id: str = "sjit-dev-mqtt-publisher",
 ) -> dict[str, int | float]:
     if bus_count not in VALID_BUS_COUNTS:
         raise ValueError(f"bus_count must be one of {VALID_BUS_COUNTS}")
@@ -59,10 +64,14 @@ def run_publisher(
 
     client = mqtt.Client(
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
-        client_id="sjit-dev-mqtt-publisher",
+        client_id=client_id,
         protocol=mqtt.MQTTv311,
     )
     client.username_pw_set(username, password)
+    if tls:
+        cert_path = ca_certs.strip() or None
+        client.tls_set(ca_certs=cert_path, cert_reqs=ssl.CERT_REQUIRED)
+        client.tls_insecure_set(False)
     client.on_connect = on_connect
     client.connect(host, port, keepalive=60)
     client.loop_start()
@@ -122,9 +131,26 @@ def main() -> None:
     )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=1883)
-    parser.add_argument("--username", default="sjit_sim")
-    parser.add_argument("--password", default="sjit_sim_dev")
+    parser.add_argument(
+        "--username",
+        default=os.environ.get("MQTT_PUBLISHER_USER", "sjit_sim"),
+    )
+    parser.add_argument(
+        "--password",
+        default=os.environ.get("MQTT_PUBLISHER_PASSWORD", "sjit_sim_dev"),
+    )
     parser.add_argument("--topic-prefix", default="sjit/fleet")
+    parser.add_argument("--client-id", default="sjit-dev-mqtt-publisher")
+    parser.add_argument(
+        "--tls",
+        action="store_true",
+        help="Enable TLS (e.g. with --port 8883)",
+    )
+    parser.add_argument(
+        "--ca-certs",
+        default="",
+        help="Path to trusted CA certificate for TLS server verification",
+    )
     parser.add_argument(
         "--duration",
         type=float,
@@ -147,6 +173,9 @@ def main() -> None:
         topic_prefix=args.topic_prefix,
         duration_s=args.duration,
         inject_faults=args.inject_faults,
+        tls=args.tls,
+        ca_certs=args.ca_certs,
+        client_id=args.client_id,
     )
 
 

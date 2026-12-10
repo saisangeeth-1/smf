@@ -1,0 +1,11 @@
+# Backend telemetry subscriber: read-only on fleet telemetry and broker version healthcheck
+user sjit_ingest
+topic read sjit/fleet/+/telemetry
+topic read $SYS/broker/version
+
+# Development simulator: write-only on fleet telemetry
+user sjit_sim
+topic write sjit/fleet/+/telemetry
+
+# Per-bus hardware device credentials: can only publish to their own bus_id topic
+pattern write sjit/fleet/%u/telemetry

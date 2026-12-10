@@ -53,8 +53,11 @@ services:
         exec /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf
     ports:
       - "127.0.0.1:${MQTT_PORT:-1883}:1883"
+      - "127.0.0.1:${MQTT_TLS_PORT:-8883}:8883"
     volumes:
       - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/config/acl:/mosquitto/config/acl:ro
+      - ./mosquitto/certs:/mosquitto/certs:ro
       - mosquitto_data:/mosquitto/data
     networks:
       - sjit_fleet_net
@@ -93,7 +96,17 @@ services:
       MQTT_USER: ${MQTT_USER:-sjit_ingest}
       MQTT_PASSWORD: ${MQTT_PASSWORD:-sjit_mqtt_dev}
       MQTT_TOPIC_PREFIX: ${MQTT_TOPIC_PREFIX:-sjit/fleet}
+      MQTT_TLS_ENABLED: ${MQTT_TLS_ENABLED:-false}
+      MQTT_CA_CERTS: ${MQTT_CA_CERTS:-/mosquitto/certs/ca.crt}
       INGEST_QUEUE_MAXSIZE: ${INGEST_QUEUE_MAXSIZE:-2000}
+      REQUIRE_AUTH: ${REQUIRE_AUTH:-true}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-480}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      LOGIN_RATE_LIMIT_ATTEMPTS: ${LOGIN_RATE_LIMIT_ATTEMPTS:-5}
+      LOGIN_RATE_LIMIT_WINDOW_S: ${LOGIN_RATE_LIMIT_WINDOW_S:-60}
+    volumes:
+      - ./mosquitto/certs:/mosquitto/certs:ro
     depends_on:
       postgres:
         condition: service_healthy

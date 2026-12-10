@@ -222,6 +222,20 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] Verified binary `pg_dump` (`227K`) and `pg_restore` into disposable `sjit_fleet_restore_test` (`120`, `120`, `3353`, `120` rows)
 - [x] Documented `fix_time` vs `received_at` retention evaluation, ingestion reliability findings (Paho manual ack, `clean_session=False`, no Redis), and created `docs/DATABASE-MAINTENANCE.md`.
 
+### B6.2 — Telemetry Reliability and Security Hardening
+- [x] **Phase A (Reliable MQTT Ingestion)**: Enabled Paho `manual_ack_set(True)`, `clean_session=False`, persistent `client_id="sjit-fleet-backend-ingest"`, `mosquitto_data` volume, graceful `TelemetryIngestor.stop()` queue drain, DB-commit-before-ack lifecycle (unacked on transient DB errors, acked on commit/terminal rejections), and connection-generation guard (`mqtt_ack_sent` / `mqtt_ack_skipped_stale`).
+- [x] **Phase B (Durable Duplicate Detection)**: Added `payload_hash` (`VARCHAR(64)`) to `telemetry_history` and `latest_positions` via Alembic `0002_payload_hash_admin` (verified downgrade/upgrade on `sjit_fleet_test`) while preserving `(device_id, sequence)` contract rule without `UNIQUE(device_id, sequence)`.
+- [x] **Phase C (MQTT Security)**: Added `mosquitto/config/acl` (`sjit_ingest` read-only, `sjit_sim` write-only, `pattern write sjit/fleet/%u/telemetry`), verified anonymous/bad-password rejection and cross-device publish blocking.
+- [x] **Phase D (Dashboard Admin Auth)**: Added `admin_users` table, Argon2id (`argon2-cffi==23.1.0`), `PyJWT==2.10.1` HttpOnly cookie + Bearer auth with `token_version` logout revocation, `LoginRateLimiter`, `app.db.provision_admin` CLI (no default password), protected REST/WS (`401`/`4401`), and minimal `LoginOverlay` + `Sign out` in live mode (`mock` mode unchanged).
+- [x] **Phase E (Local MQTT TLS 8883)**: Configured Mosquitto TLS listener on `127.0.0.1:8883` with Git-ignored local dev CA/server certs (`mosquitto/certs/generate_dev_certs.ps1`), added `--tls`/`--ca-certs` to `simulator/mqtt_publisher.py`, verified valid CA connection and untrusted cert rejection (`SSLCertVerificationError`).
+- [x] **Phase F (Verification & Docs)**: Verified `16` backend pytest + `16` simulator pytest + `60` frontend Vitest (`92` total), `typecheck`, `lint`, `build`, persistent session across backend restart, DB outage (`503` degraded + recovery), authenticated 120-bus TLS browser test (`120/120`, `0` console errors, `~100.09 MiB` combined container RAM), restored mock mode, and created `docs/SECURITY-AND-RELIABILITY.md`.
+
+### B7 — Full Backend Stress Testing and Reliability Verification
+- [x] **Reliability Audit & Fixes**: Reconciled B6.2 DB-outage redelivery behavior, added `on_db_recovered` -> `MqttTelemetryClient.reconnect()` (fixing Paho `disconnect()` auto-reconnect suppression), added `max_queue_depth` tracking, and added WebSocket `Origin` validation + CSRF `Origin` check on `POST /api/auth/logout`.
+- [x] **30-Minute 120-Bus TLS Endurance Test**: `43,200` generated (`24.00/s`), `43,200` PUBACKs, `43,200` received, `43,200` DB committed (`+43,200` rows in `telemetry_history`, `120` in `latest_positions`), `43,200` MQTT ACKs, `43,200` WS `position` frames (+`181` heartbeats), `0` drops/errors, `max_queue_depth=19`, `+14.38 MiB` DB growth, `~138.34 MiB` combined container RAM.
+- [x] **Fault Recovery & Scale Benchmarks**: Verified `SIGKILL` backend restart, Mosquitto restart persistence, PostgreSQL outage (`503` + recovery), duplicate/OOO/invalid-GPS, 120-bus burst (`120/120`), isolated queue saturation (`10` dropped + recovery), 3 concurrent WS clients (`5/5` each), and disposable `sjit_fleet_bench` (`100k` @ `1.24s` / `49.08 MiB`, `1M` @ `14.95s` / `337.16 MiB`, `latest=0.034ms`, `bus_1d=2.795ms`, `range_1h=7.295ms`).
+- [x] **Security, Browser & Docs**: Verified all security controls, authenticated 120-bus browser workflow (login, live movement, search `BUS_042`, alerts, multi-tab cookie reuse, sign-out), restored mock mode, and created `docs/BACKEND-BENCHMARK.md`.
+
 ## Decisions log
 
 | Decision | Choice | Reason |

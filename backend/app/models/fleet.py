@@ -113,6 +113,7 @@ class TelemetryHistory(Base):
     speed_kmh: Mapped[float] = mapped_column(Float(precision=53), nullable=False)
     heading_deg: Mapped[float] = mapped_column(Float(precision=53), nullable=False)
     gps_valid: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    payload_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     location: Mapped[Any] = mapped_column(
         Geography(geometry_type="POINT", srid=4326, spatial_index=True),
         nullable=False,
@@ -150,6 +151,7 @@ class LatestPosition(Base):
     gps_valid: Mapped[bool] = mapped_column(Boolean, nullable=False)
     fix_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    payload_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     location: Mapped[Any] = mapped_column(
         Geography(geometry_type="POINT", srid=4326, spatial_index=True),
         nullable=False,
@@ -162,6 +164,22 @@ class LatestPosition(Base):
     )
 
     bus: Mapped[Bus] = relationship(back_populates="latest_position")
+
+
+class AdminUser(Base):
+    __tablename__ = "admin_users"
+
+    id: Mapped[int] = mapped_column(Integer, Identity(always=False), primary_key=True)
+    username: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    token_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    last_login_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 def _sync_location(_mapper: Any, _connection: Any, target: Any) -> None:

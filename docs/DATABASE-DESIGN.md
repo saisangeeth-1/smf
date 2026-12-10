@@ -169,3 +169,4 @@ docker compose stop pgadmin
 
 - `telemetry_history` deliberately has **no** `UNIQUE(device_id, sequence)` constraint so an MCU reboot resetting `sequence` back to `1` never fails at the database constraint layer.
 - `API-CONTRACT.md` section 2 still specifies `Duplicate (device_id + sequence) -> ignore` without comparing `fix_time`. Before B3 ingestion is implemented, backend and embedded teams must confirm whether exact duplicate detection should compare `(device_id, sequence, fix_time)` or `(device_id, sequence)` with `fix_time <= stored.fix_time`.
+- **B6.2 update**: Migration `0002_payload_hash_admin` added `payload_hash` (`VARCHAR(64)`) to `telemetry_history` and `latest_positions` plus `admin_users` (`id`, `username`, `password_hash`, `is_active`, `token_version`, `created_at`, `last_login_at`). No `UNIQUE(device_id, sequence)` constraint is applied, preserving future MCU reboot disambiguation.

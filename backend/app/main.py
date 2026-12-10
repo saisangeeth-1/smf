@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import router as api_router, ws_telemetry_handler
 from app.core.config import Settings, configure_logging, get_settings
+from app.core.security import LoginRateLimiter
 from app.db.session import create_db_engine, create_session_factory
 from app.services.ingest import TelemetryIngestor
 from app.services.mqtt_client import MqttTelemetryClient
@@ -61,6 +62,8 @@ def create_app(
                 loop=loop,
                 on_message=ingestor.enqueue,
             )
+            ingestor.set_ack_callback(mqtt_client.ack_message)
+            ingestor.set_on_db_recovered(mqtt_client.request_reconnect)
             mqtt_client.start()
         application.state.mqtt_client = mqtt_client
 
@@ -106,11 +109,15 @@ def create_app(
     application.state.ws_manager = ws_manager
     application.state.ingestor = ingestor
     application.state.mqtt_client = None
+    application.state.login_rate_limiter = LoginRateLimiter(
+        max_attempts=active_settings.login_rate_limit_attempts,
+        window_s=active_settings.login_rate_limit_window_s,
+    )
 
     application.add_middleware(
         CORSMiddleware,
         allow_origins=active_settings.allowed_origins,
-        allow_credentials=False,
+        allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )

@@ -1,15 +1,32 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import timezone
+from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request, Response, WebSocket, WebSocketDisconnect, status
-from pydantic import BaseModel
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Request,
+    Response,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app.core.security import (
+    WebSocketAuthError,
+    authenticate_websocket,
+    create_access_token,
+    get_current_admin,
+    is_allowed_origin,
+    verify_password,
+)
 from app.db.session import check_db_health
-from app.models.fleet import Bus, Device, LatestPosition
+from app.models.fleet import AdminUser, Bus, Device, LatestPosition
 from app.services.ws_manager import utc_now_iso
 
 router = APIRouter()
@@ -39,6 +56,16 @@ class PositionOut(BaseModel):
 class LatestPositionsOut(BaseModel):
     server_time: str
     positions: list[PositionOut]
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class AuthUserOut(BaseModel):
+    username: str
+    expires_at: str | None = None
 
 
 def _iso_utc(dt: Any) -> str:
@@ -84,11 +111,113 @@ async def get_health(request: Request, response: Response) -> dict[str, Any]:
         "ws_clients": ws_manager.client_count if ws_manager is not None else 0,
         "ingest": ingestor.metrics.to_dict() if ingestor is not None else None,
         "ingest_queue_depth": ingestor.queue_depth if ingestor is not None else 0,
+        "mqtt_ack_sent": mqtt_client.ack_sent if mqtt_client is not None else 0,
+        "mqtt_ack_skipped_stale": (
+            mqtt_client.ack_skipped_stale if mqtt_client is not None else 0
+        ),
     }
 
 
+@router.post("/auth/login", response_model=AuthUserOut, tags=["auth"])
+async def login(
+    payload: LoginRequest,
+    request: Request,
+    response: Response,
+) -> AuthUserOut:
+    settings = request.app.state.settings
+    rate_limiter = request.app.state.login_rate_limiter
+    client_host = request.client.host if request.client is not None else "unknown"
+    rate_key = f"{client_host}:{payload.username.strip()}"
+
+    if rate_limiter.is_limited(rate_key):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts. Please wait and try again.",
+        )
+
+    session_factory = request.app.state.db_session_factory
+    async with session_factory() as session:
+        user = (
+            await session.execute(
+                select(AdminUser).where(AdminUser.username == payload.username.strip())
+            )
+        ).scalar_one_or_none()
+        if (
+            user is None
+            or not user.is_active
+            or not verify_password(payload.password, user.password_hash)
+        ):
+            rate_limiter.record_failure(rate_key)
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid username or password",
+            )
+
+        user.last_login_at = datetime.now(timezone.utc)
+        await session.commit()
+
+    rate_limiter.reset(rate_key)
+    token, expires_at = create_access_token(user=user, settings=settings)
+    response.set_cookie(
+        key=settings.auth_cookie_name,
+        value=token,
+        httponly=True,
+        samesite="lax",
+        secure=settings.auth_cookie_secure,
+        max_age=settings.jwt_expire_minutes * 60,
+        path="/",
+    )
+    return AuthUserOut(username=user.username, expires_at=_iso_utc(expires_at))
+
+
+@router.post("/auth/logout", tags=["auth"])
+async def logout(
+    request: Request,
+    response: Response,
+) -> dict[str, str]:
+    settings = request.app.state.settings
+    if not is_allowed_origin(request.headers.get("origin"), settings):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Untrusted request origin",
+        )
+    try:
+        admin = await get_current_admin(request)
+    except HTTPException:
+        admin = None
+
+    if admin is not None and admin.id > 0:
+        session_factory = request.app.state.db_session_factory
+        async with session_factory() as session:
+            db_user = (
+                await session.execute(
+                    select(AdminUser).where(AdminUser.id == admin.id)
+                )
+            ).scalar_one_or_none()
+            if db_user is not None:
+                db_user.token_version += 1
+                await session.commit()
+
+    response.delete_cookie(
+        key=settings.auth_cookie_name,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=settings.auth_cookie_secure,
+    )
+    return {"status": "logged_out"}
+
+
+@router.get("/auth/me", response_model=AuthUserOut, tags=["auth"])
+async def get_me(admin: AdminUser = Depends(get_current_admin)) -> AuthUserOut:
+    return AuthUserOut(username=admin.username)
+
+
 @router.get("/buses", response_model=list[BusMetadataOut], tags=["fleet"])
-async def get_buses(request: Request) -> list[BusMetadataOut]:
+async def get_buses(
+    request: Request,
+    _admin: AdminUser = Depends(get_current_admin),
+) -> list[BusMetadataOut]:
     session_factory = request.app.state.db_session_factory
     async with session_factory() as session:
         rows = (
@@ -111,7 +240,11 @@ async def get_buses(request: Request) -> list[BusMetadataOut]:
 
 
 @router.get("/buses/{bus_id}", response_model=BusMetadataOut, tags=["fleet"])
-async def get_bus(bus_id: str, request: Request) -> BusMetadataOut:
+async def get_bus(
+    bus_id: str,
+    request: Request,
+    _admin: AdminUser = Depends(get_current_admin),
+) -> BusMetadataOut:
     session_factory = request.app.state.db_session_factory
     async with session_factory() as session:
         row = (
@@ -136,7 +269,10 @@ async def get_bus(bus_id: str, request: Request) -> BusMetadataOut:
     response_model=LatestPositionsOut,
     tags=["telemetry"],
 )
-async def get_latest_positions(request: Request) -> LatestPositionsOut:
+async def get_latest_positions(
+    request: Request,
+    _admin: AdminUser = Depends(get_current_admin),
+) -> LatestPositionsOut:
     session_factory = request.app.state.db_session_factory
     async with session_factory() as session:
         rows = (
@@ -166,6 +302,12 @@ async def get_latest_positions(request: Request) -> LatestPositionsOut:
 
 
 async def ws_telemetry_handler(websocket: WebSocket) -> None:
+    try:
+        await authenticate_websocket(websocket)
+    except WebSocketAuthError:
+        await websocket.close(code=4401)
+        return
+
     ws_manager = websocket.app.state.ws_manager
     await websocket.accept()
     queue = ws_manager.register(websocket)

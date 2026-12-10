@@ -8,3 +8,9 @@ dist/
 __pycache__/
 *.pyc
 .pytest_cache/
+mosquitto/certs/*.crt
+mosquitto/certs/*.key
+mosquitto/certs/*.srl
+mosquitto/certs/*.csr
+mosquitto/certs/*.cnf
+mosquitto/config/pwfile

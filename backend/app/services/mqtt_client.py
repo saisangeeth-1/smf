@@ -30,15 +30,16 @@ def extract_bus_id_from_topic(topic: str, prefix: str = "sjit/fleet") -> str | N
 class MqttTelemetryClient:
     """
     Authenticated Paho MQTT v2 client subscribing to `<prefix>/+/telemetry` (QoS 1)
-    and bridging incoming frames safely to an asyncio callback via
-    `loop.call_soon_threadsafe`.
+    with persistent sessions (`clean_session=False`), manual `PUBACK` (`manual_ack_set(True)`),
+    connection-generation tracking to prevent acknowledging stale packet IDs, and
+    thread-safe `loop.call_soon_threadsafe` handoff to the asyncio ingestion queue.
     """
 
     def __init__(
         self,
         settings: Settings,
         loop: asyncio.AbstractEventLoop,
-        on_message: Callable[[str, bytes, datetime], None],
+        on_message: Callable[[str, bytes, datetime, int, int, int], None],
         client_id: str = "sjit-fleet-backend-ingest",
     ) -> None:
         self._settings = settings
@@ -46,14 +47,23 @@ class MqttTelemetryClient:
         self._on_message = on_message
         self._connected = False
         self._started = False
+        self._generation = 0
+        self._ack_sent = 0
+        self._ack_skipped_stale = 0
 
         self._client = mqtt.Client(
             callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
             client_id=client_id,
+            clean_session=False,
             protocol=mqtt.MQTTv311,
         )
+        self._client.manual_ack_set(True)
         self._client.username_pw_set(settings.mqtt_user, settings.mqtt_password)
         self._client.reconnect_delay_set(min_delay=1, max_delay=30)
+
+        if settings.mqtt_tls_enabled:
+            self._client.tls_set(ca_certs=settings.mqtt_ca_certs or None)
+
         self._client.on_connect = self._handle_connect
         self._client.on_disconnect = self._handle_disconnect
         self._client.on_message = self._handle_message
@@ -61,6 +71,18 @@ class MqttTelemetryClient:
     @property
     def is_connected(self) -> bool:
         return self._connected
+
+    @property
+    def generation(self) -> int:
+        return self._generation
+
+    @property
+    def ack_sent(self) -> int:
+        return self._ack_sent
+
+    @property
+    def ack_skipped_stale(self) -> int:
+        return self._ack_skipped_stale
 
     @property
     def subscription_topic(self) -> str:
@@ -76,13 +98,15 @@ class MqttTelemetryClient:
         _properties: mqtt.Properties | None,
     ) -> None:
         if reason_code == 0:
+            self._generation += 1
             self._connected = True
             client.subscribe(self.subscription_topic, qos=1)
             logger.info(
-                "mqtt_connected broker=%s:%s topic=%s",
+                "mqtt_connected broker=%s:%s topic=%s generation=%s",
                 self._settings.mqtt_host,
                 self._settings.mqtt_port,
                 self.subscription_topic,
+                self._generation,
             )
         else:
             self._connected = False
@@ -97,7 +121,11 @@ class MqttTelemetryClient:
         _properties: mqtt.Properties | None,
     ) -> None:
         self._connected = False
-        logger.warning("mqtt_disconnected reason=%s", reason_code)
+        logger.warning(
+            "mqtt_disconnected reason=%s generation=%s",
+            reason_code,
+            self._generation,
+        )
 
     def _handle_message(
         self,
@@ -108,13 +136,39 @@ class MqttTelemetryClient:
         received_at = datetime.now(timezone.utc)
         payload = bytes(msg.payload)
         topic = msg.topic
+        mid = int(msg.mid)
+        qos = int(msg.qos)
+        gen = self._generation
         try:
             self._loop.call_soon_threadsafe(
-                self._on_message, topic, payload, received_at
+                self._on_message, topic, payload, received_at, mid, qos, gen
             )
         except RuntimeError:
-            # Event loop already closed during shutdown
             pass
+
+    def ack_message(self, mid: int, qos: int, generation: int) -> bool:
+        """
+        Acknowledge a QoS > 0 message ONLY if it belongs to the active
+        connection generation and the client is currently connected.
+        """
+        if qos <= 0:
+            return True
+        if not self._connected or generation != self._generation:
+            self._ack_skipped_stale += 1
+            logger.debug(
+                "mqtt_ack_skipped_stale mid=%s msg_gen=%s active_gen=%s connected=%s",
+                mid,
+                generation,
+                self._generation,
+                self._connected,
+            )
+            return False
+        rc = self._client.ack(mid, qos)
+        if rc == mqtt.MQTT_ERR_SUCCESS:
+            self._ack_sent += 1
+            return True
+        logger.warning("mqtt_ack_failed mid=%s rc=%s", mid, rc)
+        return False
 
     def start(self) -> None:
         if self._started:
@@ -126,6 +180,20 @@ class MqttTelemetryClient:
             keepalive=self._settings.mqtt_keepalive_s,
         )
         self._client.loop_start()
+
+    def request_reconnect(self) -> None:
+        """
+        Trigger an immediate MQTT reconnect so Mosquitto redelivers any
+        unacknowledged QoS 1 messages after a transient DB outage or queue drop.
+        Note: Paho's disconnect() disables auto-reconnect, so we call reconnect().
+        """
+        if not self._started or not self._connected:
+            return
+        logger.info("mqtt_reconnect_requested generation=%s", self._generation)
+        try:
+            self._client.reconnect()
+        except Exception as exc:
+            logger.warning("mqtt_reconnect_failed error=%s", exc)
 
     def stop(self) -> None:
         if not self._started:

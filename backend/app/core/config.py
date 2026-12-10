@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import secrets
 import sys
 from functools import lru_cache
 from typing import Annotated, Literal
@@ -54,11 +55,29 @@ class Settings(BaseSettings):
     mqtt_password: str = Field(default="sjit_mqtt_dev", min_length=1)
     mqtt_topic_prefix: str = Field(default="sjit/fleet", min_length=1)
     mqtt_keepalive_s: int = Field(default=60, ge=5, le=300)
+    mqtt_tls_enabled: bool = False
+    mqtt_ca_certs: str = ""
     ingest_queue_maxsize: int = Field(default=2000, ge=10, le=50000)
+
+    # Authentication & Session settings
+    require_auth: bool = True
+    jwt_secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(32), min_length=16)
+    jwt_expire_minutes: int = Field(default=480, ge=1, le=10080)
+    auth_cookie_name: str = Field(default="sjit_session", min_length=1)
+    auth_cookie_secure: bool = False
+    login_rate_limit_attempts: int = Field(default=5, ge=1, le=100)
+    login_rate_limit_window_s: int = Field(default=60, ge=1, le=3600)
 
     # Partitioning & Retention settings
     retention_days: int = Field(default=60, ge=1, le=3650)
     partition_days_ahead: int = Field(default=7, ge=1, le=90)
+
+    @field_validator("jwt_secret_key", mode="before")
+    @classmethod
+    def default_ephemeral_jwt_secret(cls, value: object) -> object:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return secrets.token_urlsafe(32)
+        return value
 
     @field_validator("log_level", mode="before")
     @classmethod

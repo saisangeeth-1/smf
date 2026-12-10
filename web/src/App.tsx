@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlertToasts } from './components/AlertToasts'
 import { Header } from './components/Header'
+import { LoginOverlay } from './components/LoginOverlay'
 import { Sidebar } from './components/Sidebar'
 import { BusList } from './features/fleet/BusList'
 import { SummaryCards } from './features/fleet/SummaryCards'
@@ -8,7 +9,9 @@ import { BusDetailsPanel } from './features/tracking/BusDetailsPanel'
 import { useNow } from './hooks/useNow'
 import { useTheme } from './hooks/useTheme'
 import { FleetMap } from './maps/FleetMap'
+import { checkAuthSession, logoutAdmin } from './services/authClient'
 import { createFleetDataSource, DATA_SOURCE_MODE } from './services/FleetDataSource'
+import { ApiClientError } from './services/restClient'
 import { useFleetStore } from './stores/fleetStore'
 import { computeBusStatus, type BusStatus } from './utils/status'
 
@@ -23,6 +26,9 @@ export function App() {
   const [isMapExpanded, setIsMapExpanded] = useState(false)
   const [alertsOpen, setAlertsOpen] = useState(false)
   const [fitAllSignal, setFitAllSignal] = useState(0)
+  const [authState, setAuthState] = useState<
+    'checking' | 'authenticated' | 'unauthenticated'
+  >(DATA_SOURCE_MODE === 'mock' ? 'authenticated' : 'checking')
 
   const buses = useFleetStore((state) => state.buses)
   const busRoutes = useFleetStore((state) => state.busRoutes)
@@ -41,6 +47,29 @@ export function App() {
   const setStatusFilter = useFleetStore((state) => state.setStatusFilter)
 
   useEffect(() => {
+    if (DATA_SOURCE_MODE === 'mock') {
+      return
+    }
+    let cancelled = false
+    checkAuthSession()
+      .then((session) => {
+        if (cancelled) return
+        setAuthState(session ? 'authenticated' : 'unauthenticated')
+      })
+      .catch(() => {
+        if (cancelled) return
+        setAuthState('unauthenticated')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (DATA_SOURCE_MODE !== 'mock' && authState !== 'authenticated') {
+      return
+    }
+
     const dataSource = createFleetDataSource()
     const store = useFleetStore.getState()
     store.setConnectionStatus(
@@ -104,10 +133,18 @@ export function App() {
     const unsubscribe = dataSource.subscribe((reading) => {
       useFleetStore.getState().ingestReading(reading)
     })
+    const unsubscribeErrors = dataSource.onError
+      ? dataSource.onError((err) => {
+          if (err instanceof ApiClientError && err.status === 401) {
+            setAuthState('unauthenticated')
+          }
+        })
+      : undefined
     dataSource.start()
 
     return () => {
       unsubscribe()
+      unsubscribeErrors?.()
       unsubscribeFleet?.()
       unsubscribeBusRoutes?.()
       unsubscribeBusRegistrations?.()
@@ -116,7 +153,7 @@ export function App() {
       unsubscribeServerTime?.()
       dataSource.stop()
     }
-  }, [])
+  }, [authState])
 
   // Re-evaluate alert transitions and prune expired toasts on the 1s clock
   useEffect(() => {
@@ -163,6 +200,24 @@ export function App() {
     ? busRegistrations[selectedBusId]
     : undefined
 
+  if (DATA_SOURCE_MODE !== 'mock' && authState === 'checking') {
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center bg-brand-bg text-sm text-slate-600 dark:bg-slate-950 dark:text-slate-300">
+        Checking session...
+      </div>
+    )
+  }
+
+  if (DATA_SOURCE_MODE !== 'mock' && authState === 'unauthenticated') {
+    return <LoginOverlay onSuccess={() => setAuthState('authenticated')} />
+  }
+
+  function handleLogout() {
+    void logoutAdmin().finally(() => {
+      setAuthState('unauthenticated')
+    })
+  }
+
   return (
     <div className="flex h-screen w-full overflow-hidden bg-brand-bg text-brand-text dark:bg-slate-950 dark:text-slate-100">
       {!isMapExpanded && (
@@ -199,6 +254,7 @@ export function App() {
           onToggleFleetPanel={() => setFleetPanelOpen((prev) => !prev)}
           alertsOpen={alertsOpen}
           onAlertsOpenChange={setAlertsOpen}
+          onLogout={DATA_SOURCE_MODE === 'live' ? handleLogout : undefined}
         />
 
         <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
