@@ -5,53 +5,19 @@ import {
   PauseCircle,
   WifiOff,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { motion } from 'motion/react'
+import { RollingDigits } from '../../motion/RollingDigits'
+import {
+  kpiCardVariant,
+  kpiStaggerContainer,
+  SPRING_SNAPPY,
+} from '../../motion/variants'
 import type { BusStatus } from '../../utils/status'
 
 interface SummaryCardsProps {
   counts: Record<'total' | BusStatus, number>
   activeFilter: BusStatus | null
   onSelectFilter: (filter: BusStatus | null) => void
-}
-
-function RollingNumber({ value }: { value: number }) {
-  const [displayValue, setDisplayValue] = useState(value)
-  const displayRef = useRef(value)
-
-  useEffect(() => {
-    const startVal = displayRef.current
-    if (startVal === value) {
-      return
-    }
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    if (prefersReduced) {
-      displayRef.current = value
-      const id = requestAnimationFrame(() => setDisplayValue(value))
-      return () => cancelAnimationFrame(id)
-    }
-
-    const durationMs = 240
-    const startTime = performance.now()
-    let rafId = 0
-
-    const tick = (now: number) => {
-      const progress = Math.min(1, (now - startTime) / durationMs)
-      const eased = 1 - Math.pow(1 - progress, 3)
-      const next = Math.round(startVal + (value - startVal) * eased)
-      displayRef.current = next
-      setDisplayValue(next)
-      if (progress < 1) {
-        rafId = requestAnimationFrame(tick)
-      }
-    }
-
-    rafId = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(rafId)
-  }, [value])
-
-  return <>{displayValue}</>
 }
 
 const STATUS_ITEMS: Array<{
@@ -94,18 +60,34 @@ export function SummaryCards({
   const isTotalActive = activeFilter === null
 
   return (
-    <div className="space-y-2">
+    <motion.div
+      variants={kpiStaggerContainer}
+      initial="hidden"
+      animate="visible"
+      className="space-y-2"
+    >
       {/* Full-width Total fleet card */}
-      <button
+      <motion.button
+        variants={kpiCardVariant}
+        whileHover={{ y: -1 }}
+        whileTap={{ scale: 0.98 }}
         type="button"
         onClick={() => onSelectFilter(null)}
         aria-pressed={isTotalActive}
-        className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent ${
+        className={`relative flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent ${
           isTotalActive
-            ? 'border-brand-primary bg-brand-primary/8 ring-1 ring-brand-primary dark:border-emerald-500 dark:bg-emerald-950/60 dark:ring-emerald-500'
+            ? 'border-brand-primary bg-brand-primary/8 dark:border-emerald-500 dark:bg-emerald-950/60'
             : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/80 dark:border-slate-800 dark:bg-slate-800/60 dark:hover:bg-slate-800'
         }`}
       >
+        {isTotalActive && (
+          <motion.span
+            layoutId="kpi-active-ring"
+            transition={SPRING_SNAPPY}
+            className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-brand-primary dark:ring-emerald-500"
+            aria-hidden="true"
+          />
+        )}
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
           <Layers
             className="h-3.5 w-3.5 text-brand-primary dark:text-emerald-400"
@@ -114,26 +96,37 @@ export function SummaryCards({
           <span>Total Fleet</span>
         </span>
         <span className="text-lg font-bold leading-tight tabular-nums text-brand-text dark:text-slate-100">
-          <RollingNumber value={counts.total} />
+          <RollingDigits value={counts.total} />
         </span>
-      </button>
+      </motion.button>
 
       {/* Symmetric 2x2 status filter grid */}
       <div className="grid grid-cols-2 gap-2">
         {STATUS_ITEMS.map(({ key, label, accentClass, Icon }) => {
           const isActive = activeFilter === key
           return (
-            <button
+            <motion.button
               key={key}
+              variants={kpiCardVariant}
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.97 }}
               type="button"
               onClick={() => onSelectFilter(isActive ? null : key)}
               aria-pressed={isActive}
-              className={`flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent ${
+              className={`relative flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-accent ${
                 isActive
-                  ? 'border-brand-primary bg-brand-primary/8 ring-1 ring-brand-primary dark:border-emerald-500 dark:bg-emerald-950/60 dark:ring-emerald-500'
+                  ? 'border-brand-primary bg-brand-primary/8 dark:border-emerald-500 dark:bg-emerald-950/60'
                   : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/80 dark:border-slate-800 dark:bg-slate-800/60 dark:hover:bg-slate-800'
               }`}
             >
+              {isActive && (
+                <motion.span
+                  layoutId="kpi-active-ring"
+                  transition={SPRING_SNAPPY}
+                  className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-brand-primary dark:ring-emerald-500"
+                  aria-hidden="true"
+                />
+              )}
               <div className="flex w-full items-center justify-between gap-1">
                 <span className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   {label}
@@ -146,12 +139,12 @@ export function SummaryCards({
               <span
                 className={`mt-0.5 text-lg font-bold leading-tight tabular-nums ${accentClass}`}
               >
-                <RollingNumber value={counts[key]} />
+                <RollingDigits value={counts[key]} />
               </span>
-            </button>
+            </motion.button>
           )
         })}
       </div>
-    </div>
+    </motion.div>
   )
 }

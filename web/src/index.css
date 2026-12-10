@@ -91,12 +91,18 @@
   filter: invert(0.92);
 }
 
-.dark .maplibregl-ctrl-attrib {
-  background-color: rgba(15, 23, 42, 0.85);
+.dark .maplibregl-ctrl.maplibregl-ctrl-attrib,
+.dark .maplibregl-ctrl-attrib.maplibregl-compact {
+  background-color: rgba(15, 23, 42, 0.88);
   color: #cbd5e1;
 }
 
-.dark .maplibregl-ctrl-attrib a {
+.dark .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-button {
+  background-color: rgba(15, 23, 42, 0.88);
+  filter: invert(0.92);
+}
+
+.dark .maplibregl-ctrl.maplibregl-ctrl-attrib a {
   color: #93c5fd;
 }
 

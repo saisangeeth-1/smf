@@ -1,3 +1,4 @@
+import { AnimatePresence, LayoutGroup, motion, MotionConfig } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { AlertToasts } from './components/AlertToasts'
 import { Header } from './components/Header'
@@ -9,6 +10,13 @@ import { BusDetailsPanel } from './features/tracking/BusDetailsPanel'
 import { useNow } from './hooks/useNow'
 import { useTheme } from './hooks/useTheme'
 import { FleetMap } from './maps/FleetMap'
+import {
+  detailsCardVariant,
+  headerEntrance,
+  mapRevealVariant,
+  sidebarEntrance,
+  SPRING_PANEL,
+} from './motion/variants'
 import { checkAuthSession, logoutAdmin } from './services/authClient'
 import { createFleetDataSource, DATA_SOURCE_MODE } from './services/FleetDataSource'
 import { ApiClientError } from './services/restClient'
@@ -221,43 +229,59 @@ export function App() {
   }
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-brand-bg text-brand-text dark:bg-slate-950 dark:text-slate-100">
-      {!isMapExpanded && (
-        <Sidebar
-          collapsed={sidebarCollapsed}
-          onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
-          mobileOpen={mobileMenuOpen}
-          onCloseMobile={() => setMobileMenuOpen(false)}
-          unreadAlertsCount={unreadAlertsCount}
-          onOpenAlerts={() => setAlertsOpen(true)}
-          connectionStatus={connectionStatus}
-          isMockMode={DATA_SOURCE_MODE === 'mock'}
-          feedStale={feedStale}
-          showRoutes={showRoutes}
-          onToggleRoutes={setShowRoutes}
-          onFitAllBuses={() => setFitAllSignal((n) => n + 1)}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          isMapExpanded={isMapExpanded}
-          onToggleMapExpanded={() => setIsMapExpanded((prev) => !prev)}
-        />
-      )}
+    <MotionConfig reducedMotion="user">
+      <LayoutGroup>
+        <div className="flex h-screen w-full overflow-hidden bg-brand-bg text-brand-text dark:bg-slate-950 dark:text-slate-100">
+          {!isMapExpanded && (
+            <motion.div
+              variants={sidebarEntrance}
+              initial="hidden"
+              animate="visible"
+              className="flex shrink-0"
+            >
+              <Sidebar
+                collapsed={sidebarCollapsed}
+                onToggleCollapse={() => setSidebarCollapsed((prev) => !prev)}
+                mobileOpen={mobileMenuOpen}
+                onCloseMobile={() => setMobileMenuOpen(false)}
+                unreadAlertsCount={unreadAlertsCount}
+                onOpenAlerts={() => setAlertsOpen(true)}
+                connectionStatus={connectionStatus}
+                isMockMode={DATA_SOURCE_MODE === 'mock'}
+                feedStale={feedStale}
+                showRoutes={showRoutes}
+                onToggleRoutes={setShowRoutes}
+                onFitAllBuses={() => setFitAllSignal((n) => n + 1)}
+                theme={theme}
+                onToggleTheme={toggleTheme}
+                isMapExpanded={isMapExpanded}
+                onToggleMapExpanded={() => setIsMapExpanded((prev) => !prev)}
+              />
+            </motion.div>
+          )}
 
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <Header
-          nowMs={nowMs}
-          connectionStatus={connectionStatus}
-          isMockMode={DATA_SOURCE_MODE === 'mock'}
-          feedStale={feedStale}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          onOpenMobileMenu={() => setMobileMenuOpen(true)}
-          fleetPanelOpen={fleetPanelOpen}
-          onToggleFleetPanel={() => setFleetPanelOpen((prev) => !prev)}
-          alertsOpen={alertsOpen}
-          onAlertsOpenChange={setAlertsOpen}
-          onLogout={DATA_SOURCE_MODE === 'live' ? handleLogout : undefined}
-        />
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <motion.div
+              variants={headerEntrance}
+              initial="hidden"
+              animate="visible"
+              className="shrink-0"
+            >
+              <Header
+                nowMs={nowMs}
+                connectionStatus={connectionStatus}
+                isMockMode={DATA_SOURCE_MODE === 'mock'}
+                feedStale={feedStale}
+                theme={theme}
+                onToggleTheme={toggleTheme}
+                onOpenMobileMenu={() => setMobileMenuOpen(true)}
+                fleetPanelOpen={fleetPanelOpen}
+                onToggleFleetPanel={() => setFleetPanelOpen((prev) => !prev)}
+                alertsOpen={alertsOpen}
+                onAlertsOpenChange={setAlertsOpen}
+                onLogout={DATA_SOURCE_MODE === 'live' ? handleLogout : undefined}
+              />
+            </motion.div>
 
         <main className="relative flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
           {/* Fleet monitoring panel */}
@@ -286,13 +310,23 @@ export function App() {
                 statusFilter={statusFilter}
                 nowMs={nowMs}
                 serverOffsetMs={serverOffsetMs}
-                onSelectBus={selectBus}
+                onSelectBus={(busId) => {
+                  selectBus(busId)
+                  if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+                    setFleetPanelOpen(false)
+                  }
+                }}
               />
             </section>
           )}
 
           {/* Main map + floating desktop vehicle details */}
-          <div className="relative min-h-[260px] flex-1 overflow-hidden">
+          <motion.div
+            variants={mapRevealVariant}
+            initial="hidden"
+            animate="visible"
+            className="relative min-h-[260px] flex-1 overflow-hidden"
+          >
             <FleetMap
               nowMs={nowMs}
               theme={theme}
@@ -303,8 +337,57 @@ export function App() {
               fitAllSignal={fitAllSignal}
             />
 
+            <AnimatePresence mode="wait">
+              {selectedReading && (
+                <motion.div
+                  key={selectedReading.bus_id}
+                  variants={detailsCardVariant}
+                  initial="hidden"
+                  animate="visible"
+                  exit="exit"
+                  className="pointer-events-none hidden lg:absolute lg:right-3 lg:bottom-11 lg:z-20 lg:block"
+                >
+                  <BusDetailsPanel
+                    reading={selectedReading}
+                    routeName={selectedRouteName}
+                    routeId={selectedRouteId}
+                    routeColour={selectedRouteColour}
+                    registration={selectedRegistration}
+                    followBus={followBus}
+                    nowMs={nowMs}
+                    serverOffsetMs={serverOffsetMs}
+                    onToggleFollow={setFollowBus}
+                    onClearSelection={() => selectBus(null)}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </motion.div>
+
+          {/* Mobile / tablet compact bottom vehicle details panel with rubber-band drag & fling-to-close */}
+          <AnimatePresence>
             {selectedReading && (
-              <div className="pointer-events-none hidden lg:absolute lg:right-3 lg:bottom-11 lg:z-20 lg:block">
+              <motion.div
+                key={`mobile-${selectedReading.bus_id}`}
+                variants={detailsCardVariant}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                drag="y"
+                dragConstraints={{ top: 0, bottom: 0 }}
+                dragElastic={{ top: 0.08, bottom: 0.35 }}
+                transition={SPRING_PANEL}
+                onDragEnd={(_e, info) => {
+                  if (info.offset.y > 70 || info.velocity.y > 300) {
+                    selectBus(null)
+                  }
+                }}
+                className="max-h-[38vh] shrink-0 snap-y overflow-y-auto border-t border-slate-200 bg-brand-card p-2.5 lg:hidden dark:border-slate-800 dark:bg-slate-900"
+              >
+                <div
+                  className="mx-auto mb-1.5 h-1 w-9 rounded-full bg-slate-300 dark:bg-slate-700"
+                  aria-hidden="true"
+                />
                 <BusDetailsPanel
                   reading={selectedReading}
                   routeName={selectedRouteName}
@@ -317,32 +400,16 @@ export function App() {
                   onToggleFollow={setFollowBus}
                   onClearSelection={() => selectBus(null)}
                 />
-              </div>
+              </motion.div>
             )}
-          </div>
-
-          {/* Mobile / tablet compact bottom vehicle details panel */}
-          {selectedReading && (
-            <div className="max-h-[38vh] shrink-0 overflow-y-auto border-t border-slate-200 bg-brand-card p-2.5 lg:hidden dark:border-slate-800 dark:bg-slate-900">
-              <BusDetailsPanel
-                reading={selectedReading}
-                routeName={selectedRouteName}
-                routeId={selectedRouteId}
-                routeColour={selectedRouteColour}
-                registration={selectedRegistration}
-                followBus={followBus}
-                nowMs={nowMs}
-                serverOffsetMs={serverOffsetMs}
-                onToggleFollow={setFollowBus}
-                onClearSelection={() => selectBus(null)}
-              />
-            </div>
-          )}
+          </AnimatePresence>
         </main>
       </div>
 
       <AlertToasts />
-    </div>
+        </div>
+      </LayoutGroup>
+    </MotionConfig>
   )
 }
 

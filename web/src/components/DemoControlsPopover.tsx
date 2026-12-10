@@ -1,5 +1,7 @@
 import { RotateCcw, WifiOff } from 'lucide-react'
+import { motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
+import { popoverVariant } from '../motion/variants'
 import {
   getMockSettings,
   resetMockSettings,
@@ -117,11 +119,16 @@ export function DemoControlsPopover({
   const isNetworkDropped = dropRemainingSec > 0
 
   return (
-    <div
+    <motion.div
       ref={popoverRef}
+      variants={popoverVariant}
+      initial="hidden"
+      animate="visible"
+      exit="exit"
+      style={{ transformOrigin: 'top right' }}
       role="dialog"
       aria-label="Demo controls"
-      className="animate-popover-enter absolute top-full right-0 z-50 mt-2 w-[calc(100vw-1.5rem)] max-w-sm rounded-xl border border-slate-200 bg-brand-card p-4 text-sm text-brand-text shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+      className="absolute top-full right-0 z-50 mt-2 w-[calc(100vw-1.5rem)] max-w-sm rounded-xl border border-slate-200 bg-brand-card p-4 text-sm text-brand-text shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
     >
       <div className="flex items-center justify-between border-b border-slate-200 pb-2.5 dark:border-slate-800">
         <h2 className="font-semibold text-brand-primary dark:text-emerald-400">Demo controls</h2>
@@ -273,6 +280,6 @@ export function DemoControlsPopover({
           </div>
         </div>
       </div>
-    </div>
+    </motion.div>
   )
 }
