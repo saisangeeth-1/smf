@@ -20,10 +20,12 @@ export function getActiveMockSource(): MockFleetDataSource | null {
 }
 
 export function setMockFleetSize(size: FleetSizeOption): void {
+  useFleetStore.getState().setMockFleetSizeState(size)
   activeMock?.setFleetSize(size)
 }
 
 export function setMockPlaybackSpeed(speed: PlaybackSpeed): void {
+  useFleetStore.getState().setMockPlaybackSpeedState(speed)
   activeMock?.setPlaybackSpeed(speed)
 }
 
@@ -47,7 +49,10 @@ export async function startFleetController(): Promise<void> {
   const store = useFleetStore.getState()
 
   if (store.dataSourceMode === 'mock') {
-    const mock = new MockFleetDataSource(120, 1)
+    const mock = new MockFleetDataSource(
+      store.mockFleetSize,
+      store.mockPlaybackSpeed,
+    )
     activeMock = mock
     store.setConnectionStatus('mock')
     store.setFeedStale(false)

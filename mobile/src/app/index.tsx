@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
-import Animated, { FadeInDown } from 'react-native-reanimated'
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { BusDetailsSheet } from '../components/BusDetailsSheet'
 import { FleetMapView } from '../components/FleetMapView'
@@ -21,6 +21,7 @@ export default function MapScreen() {
   const followBus = useFleetStore((s) => s.followBus)
   const connectionStatus = useFleetStore((s) => s.connectionStatus)
   const dataSourceMode = useFleetStore((s) => s.dataSourceMode)
+  const mockFleetSize = useFleetStore((s) => s.mockFleetSize)
   const feedStale = useFleetStore((s) => s.feedStale)
   const serverOffsetMs = useFleetStore((s) => s.serverOffsetMs)
   const selectBus = useFleetStore((s) => s.selectBus)
@@ -53,14 +54,22 @@ export default function MapScreen() {
         ? STATUS_COLORS.stopped
         : STATUS_COLORS.offline
 
+  const activeCountLabel = total > 0 ? total : mockFleetSize
+  const feedSubtitle =
+    dataSourceMode === 'mock'
+      ? `Mock · ${activeCountLabel} buses`
+      : feedStale
+        ? 'Feed stale (>30s)'
+        : `Live · ${connectionStatus}`
+
   return (
     <SafeAreaView
       edges={['top']}
       style={[styles.container, { backgroundColor: colors.bg }]}
     >
-      {/* Compact top header bar */}
+      {/* Coordinated header entrance (0–300ms) */}
       <Animated.View
-        entering={FadeInDown.duration(360)}
+        entering={FadeInDown.duration(300)}
         style={[
           styles.header,
           { backgroundColor: colors.card, borderBottomColor: colors.border },
@@ -73,16 +82,14 @@ export default function MapScreen() {
           <View style={styles.statusLine}>
             <View style={[styles.statusDot, { backgroundColor: connColor }]} />
             <Text style={[styles.subText, { color: colors.muted }]}>
-              {dataSourceMode === 'mock'
-                ? 'Mock 120-bus feed'
-                : feedStale
-                  ? 'Feed stale (>30s)'
-                  : `Live · ${connectionStatus}`}
+              {feedSubtitle}
             </Text>
           </View>
         </View>
 
-        <View
+        {/* Fleet counter reveal (80–550ms) */}
+        <Animated.View
+          entering={FadeIn.delay(80).duration(340)}
           style={[
             styles.kpiPill,
             { backgroundColor: colors.surface, borderColor: colors.border },
@@ -92,7 +99,7 @@ export default function MapScreen() {
           <Text style={[styles.kpiSlash, { color: colors.muted }]}>/</Text>
           <RollingDigits value={total} style={{ color: colors.text, fontSize: 15 }} />
           <Text style={[styles.kpiUnit, { color: colors.muted }]}>moving</Text>
-        </View>
+        </Animated.View>
       </Animated.View>
 
       <View style={styles.mapWrap}>
@@ -131,6 +138,7 @@ const styles = StyleSheet.create({
   },
   brandCol: {
     flex: 1,
+    paddingRight: 8,
   },
   title: {
     fontSize: 16,
@@ -148,7 +156,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   subText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '500',
   },
   kpiPill: {

@@ -1,4 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import {
+  interpolateHeading,
+  shortestAngleDelta,
+  stepMarkerSmoother,
+  type MarkerAnimationState,
+} from '../src/maps/markerSmoother'
 import { evaluateIngest } from '../src/stores/ingestRules'
 import { evaluateAlertTransitions } from '../src/utils/alerts'
 import { computeBusStatus } from '../src/utils/status'
@@ -89,5 +95,29 @@ describe('mobile core telemetry & status logic', () => {
     })
     expect(stale.alerts.length).toBe(1)
     expect(stale.alerts[0].type).toBe('stale')
+  })
+
+  it('markerSmoother uses shortest-path heading and skips stale/offline extrapolation', () => {
+    expect(shortestAngleDelta(350, 10)).toBe(20)
+    expect(shortestAngleDelta(10, 350)).toBe(-20)
+    expect(interpolateHeading(350, 10, 0.5)).toBe(0)
+
+    const states = new Map<string, MarkerAnimationState>()
+    const res = stepMarkerSmoother(
+      states,
+      [
+        {
+          bus_id: 'BUS_001',
+          longitude: 80.22,
+          latitude: 12.9,
+          heading_deg: 350,
+          fix_time: '2026-12-10T10:00:00.000Z',
+          status: 'stale',
+        },
+      ],
+      NOW,
+      false,
+    )
+    expect(res.get('BUS_001')).toEqual({ lon: 80.22, lat: 12.9, heading: 350 })
   })
 })

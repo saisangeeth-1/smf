@@ -35,6 +35,8 @@ export default function SettingsScreen() {
   const { isDark, colors } = useAppTheme()
   const themePreference = useFleetStore((s) => s.themePreference)
   const dataSourceMode = useFleetStore((s) => s.dataSourceMode)
+  const mockSize = useFleetStore((s) => s.mockFleetSize)
+  const mockSpeed = useFleetStore((s) => s.mockPlaybackSpeed)
   const apiBaseUrl = useFleetStore((s) => s.apiBaseUrl)
   const authUsername = useFleetStore((s) => s.authUsername)
   const counters = useFleetStore((s) => s.counters)
@@ -45,8 +47,6 @@ export default function SettingsScreen() {
   const setAuthState = useFleetStore((s) => s.setAuthState)
 
   const [urlDraft, setUrlDraft] = useState(apiBaseUrl)
-  const [mockSize, setMockSize] = useState<FleetSizeOption>(120)
-  const [mockSpeed, setMockSpeed] = useState<PlaybackSpeed>(1)
 
   return (
     <SafeAreaView
@@ -159,7 +159,6 @@ export default function SettingsScreen() {
                     <Pressable
                       key={sz}
                       onPress={() => {
-                        setMockSize(sz)
                         setMockFleetSize(sz)
                       }}
                       style={[
@@ -193,7 +192,6 @@ export default function SettingsScreen() {
                     <Pressable
                       key={sp}
                       onPress={() => {
-                        setMockSpeed(sp)
                         setMockPlaybackSpeed(sp)
                       }}
                       style={[
@@ -303,7 +301,7 @@ const styles = StyleSheet.create({
   segmentRow: { flexDirection: 'row', gap: 8 },
   segmentBtn: {
     flex: 1,
-    height: 38,
+    minHeight: 44,
     borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',

@@ -1,5 +1,9 @@
 import { create } from 'zustand'
 import type {
+  FleetSizeOption,
+  PlaybackSpeed,
+} from '../services/mockFleetDataSource'
+import type {
   ConnectionStatus,
   DataSourceMode,
   FleetRoute,
@@ -46,6 +50,8 @@ interface FleetState {
   dataSourceMode: DataSourceMode
   apiBaseUrl: string
   themePreference: ThemePreference
+  mockFleetSize: FleetSizeOption
+  mockPlaybackSpeed: PlaybackSpeed
   authState: AuthState
   authUsername: string | null
   ingestReading: (raw: unknown) => void
@@ -63,6 +69,8 @@ interface FleetState {
   setDataSourceMode: (mode: DataSourceMode) => void
   setApiBaseUrl: (url: string) => void
   setThemePreference: (pref: ThemePreference) => void
+  setMockFleetSizeState: (size: FleetSizeOption) => void
+  setMockPlaybackSpeedState: (speed: PlaybackSpeed) => void
   setAuthState: (state: AuthState, username?: string | null) => void
   evaluateAlerts: (nowMs: number) => void
   markAlertRead: (alertId: string) => void
@@ -91,6 +99,8 @@ export const useFleetStore = create<FleetState>((set) => ({
   dataSourceMode: 'mock',
   apiBaseUrl: 'http://127.0.0.1:8000',
   themePreference: 'system',
+  mockFleetSize: 120,
+  mockPlaybackSpeed: 1,
   authState: 'authenticated',
   authUsername: null,
 
@@ -182,6 +192,8 @@ export const useFleetStore = create<FleetState>((set) => ({
     }),
   setApiBaseUrl: (apiBaseUrl) => set({ apiBaseUrl: apiBaseUrl.trim().replace(/\/+$/, '') }),
   setThemePreference: (themePreference) => set({ themePreference }),
+  setMockFleetSizeState: (mockFleetSize) => set({ mockFleetSize }),
+  setMockPlaybackSpeedState: (mockPlaybackSpeed) => set({ mockPlaybackSpeed }),
   setAuthState: (authState, authUsername = null) => set({ authState, authUsername }),
 
   evaluateAlerts: (nowMs) =>

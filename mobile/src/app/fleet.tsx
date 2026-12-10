@@ -1,5 +1,13 @@
 import { useRouter } from 'expo-router'
-import { Search, X } from 'lucide-react-native'
+import {
+  AlertTriangle,
+  CircleDot,
+  Layers,
+  PauseCircle,
+  Search,
+  WifiOff,
+  X,
+} from 'lucide-react-native'
 import { memo, useEffect, useMemo, useState } from 'react'
 import {
   FlatList,
@@ -44,11 +52,14 @@ const BusRow = memo(function BusRow({
   return (
     <Pressable
       onPress={() => onPress(busId)}
-      style={[
+      accessibilityRole="button"
+      accessibilityState={{ selected: isSelected }}
+      style={({ pressed }) => [
         styles.row,
         {
           backgroundColor: isSelected ? `${colors.accent}18` : colors.card,
           borderColor: isSelected ? colors.accent : colors.border,
+          opacity: pressed ? 0.85 : 1,
         },
       ]}
     >
@@ -56,9 +67,16 @@ const BusRow = memo(function BusRow({
         <View style={styles.rowTitleLine}>
           <View style={[styles.dot, { backgroundColor: statusColor }]} />
           <Text style={[styles.busId, { color: colors.text }]}>{busId}</Text>
-          <Text style={[styles.statusTag, { color: statusColor }]}>
-            {STATUS_LABELS[status]}
-          </Text>
+          <View
+            style={[
+              styles.rowStatusPill,
+              { backgroundColor: `${statusColor}18` },
+            ]}
+          >
+            <Text style={[styles.statusTag, { color: statusColor }]}>
+              {STATUS_LABELS[status]}
+            </Text>
+          </View>
         </View>
         <Text style={[styles.routeText, { color: colors.muted }]} numberOfLines={1}>
           {routeName}
@@ -76,12 +94,15 @@ const BusRow = memo(function BusRow({
   )
 })
 
-const FILTER_CARDS: { key: 'total' | BusStatus; label: string }[] = [
-  { key: 'total', label: 'Total' },
-  { key: 'moving', label: 'Moving' },
-  { key: 'stopped', label: 'Stopped' },
-  { key: 'stale', label: 'Stale GPS' },
-  { key: 'offline', label: 'Offline' },
+const STATUS_CARDS: {
+  key: BusStatus
+  label: string
+  Icon: typeof CircleDot
+}[] = [
+  { key: 'moving', label: 'Moving', Icon: CircleDot },
+  { key: 'stopped', label: 'Stopped', Icon: PauseCircle },
+  { key: 'stale', label: 'Stale GPS', Icon: AlertTriangle },
+  { key: 'offline', label: 'Offline', Icon: WifiOff },
 ]
 
 export default function FleetScreen() {
@@ -89,6 +110,7 @@ export default function FleetScreen() {
   const router = useRouter()
   const [query, setQuery] = useState('')
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const [searchFocused, setSearchFocused] = useState(false)
 
   const buses = useFleetStore((s) => s.buses)
   const busRoutes = useFleetStore((s) => s.busRoutes)
@@ -156,31 +178,46 @@ export default function FleetScreen() {
           Fleet Directory
         </Text>
 
-        {/* Staggered KPI filter cards */}
-        <View style={styles.kpiRow}>
-          {FILTER_CARDS.map((card, idx) => {
-            const active =
-              card.key === 'total'
-                ? statusFilter === null
-                : statusFilter === card.key
-            const accent =
-              card.key === 'total' ? colors.primary : STATUS_COLORS[card.key]
+        {/* Emphasized Total Fleet KPI banner + symmetric 2x2 status grid */}
+        <Animated.View entering={FadeInDown.duration(260)}>
+          <Pressable
+            onPress={() => setStatusFilter(null)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: statusFilter === null }}
+            style={[
+              styles.totalBanner,
+              {
+                backgroundColor:
+                  statusFilter === null ? `${colors.primary}16` : colors.card,
+                borderColor:
+                  statusFilter === null ? colors.primary : colors.border,
+              },
+            ]}
+          >
+            <View style={styles.totalLeft}>
+              <Layers size={18} color={colors.primary} />
+              <Text style={[styles.totalLabel, { color: colors.text }]}>
+                Total Fleet
+              </Text>
+            </View>
+            <RollingDigits value={counts.total} style={{ color: colors.primary }} />
+          </Pressable>
+        </Animated.View>
+
+        <View style={styles.kpiGrid}>
+          {STATUS_CARDS.map(({ key, label, Icon }, idx) => {
+            const active = statusFilter === key
+            const accent = STATUS_COLORS[key]
             return (
               <Animated.View
-                key={card.key}
-                entering={FadeInDown.delay(idx * 45).duration(280)}
+                key={key}
+                entering={FadeInDown.delay(50 + idx * 40).duration(260)}
                 style={styles.kpiCardWrap}
               >
                 <Pressable
-                  onPress={() =>
-                    setStatusFilter(
-                      card.key === 'total'
-                        ? null
-                        : statusFilter === card.key
-                          ? null
-                          : card.key,
-                    )
-                  }
+                  onPress={() => setStatusFilter(active ? null : key)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
                   style={[
                     styles.kpiCard,
                     {
@@ -189,34 +226,46 @@ export default function FleetScreen() {
                     },
                   ]}
                 >
-                  <Text style={[styles.kpiLabel, { color: colors.muted }]} numberOfLines={1}>
-                    {card.label}
-                  </Text>
-                  <RollingDigits value={counts[card.key]} style={{ color: accent }} />
+                  <View style={styles.kpiCardTop}>
+                    <Text style={[styles.kpiLabel, { color: colors.muted }]}>
+                      {label}
+                    </Text>
+                    <Icon size={14} color={accent} />
+                  </View>
+                  <RollingDigits value={counts[key]} style={{ color: accent }} />
                 </Pressable>
               </Animated.View>
             )
           })}
         </View>
 
-        {/* Search input */}
+        {/* Search input with focus ring & >=48dp touch height */}
         <View
           style={[
             styles.searchBox,
-            { backgroundColor: colors.card, borderColor: colors.border },
+            {
+              backgroundColor: colors.card,
+              borderColor: searchFocused ? colors.accent : colors.border,
+            },
           ]}
         >
-          <Search size={16} color={colors.muted} />
+          <Search size={17} color={searchFocused ? colors.accent : colors.muted} />
           <TextInput
             value={query}
             onChangeText={setQuery}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setSearchFocused(false)}
             placeholder="Search bus ID, route, registration…"
             placeholderTextColor={colors.muted}
             style={[styles.searchInput, { color: colors.text }]}
           />
           {query.length > 0 && (
-            <Pressable onPress={() => setQuery('')} hitSlop={8}>
-              <X size={16} color={colors.muted} />
+            <Pressable
+              onPress={() => setQuery('')}
+              hitSlop={12}
+              accessibilityLabel="Clear search"
+            >
+              <X size={17} color={colors.muted} />
             </Pressable>
           )}
         </View>
@@ -235,11 +284,28 @@ export default function FleetScreen() {
         windowSize={7}
         removeClippedSubviews
         ListEmptyComponent={
-          <View style={styles.emptyBox}>
-            <Text style={[styles.emptyText, { color: colors.muted }]}>
-              {counts.total === 0 ? 'Waiting for fleet telemetry…' : 'No matching buses'}
-            </Text>
-          </View>
+          counts.total === 0 ? (
+            <View style={styles.skeletonWrap}>
+              {[0, 1, 2, 3].map((idx) => (
+                <View
+                  key={idx}
+                  style={[
+                    styles.skeletonRow,
+                    { backgroundColor: colors.card, borderColor: colors.border },
+                  ]}
+                />
+              ))}
+              <Text style={[styles.emptyText, { color: colors.muted }]}>
+                Waiting for fleet telemetry…
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.emptyBox}>
+              <Text style={[styles.emptyText, { color: colors.muted }]}>
+                No matching buses
+              </Text>
+            </View>
+          )
         }
         renderItem={({ item }) => (
           <BusRow
@@ -259,63 +325,50 @@ export default function FleetScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  headerPad: {
-    paddingHorizontal: 14,
-    paddingTop: 10,
-  },
-  screenTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 10,
-  },
-  kpiRow: {
+  container: { flex: 1 },
+  headerPad: { paddingHorizontal: 14, paddingTop: 10 },
+  screenTitle: { fontSize: 20, fontWeight: '700', marginBottom: 10 },
+  totalBanner: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    minHeight: 48,
+    marginBottom: 8,
   },
-  kpiCardWrap: {
-    width: '31%',
-    flexGrow: 1,
-  },
+  totalLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  totalLabel: { fontSize: 14, fontWeight: '700' },
+  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  kpiCardWrap: { width: '48%', flexGrow: 1 },
   kpiCard: {
     borderWidth: 1,
     borderRadius: 12,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 8,
+    minHeight: 54,
   },
-  kpiLabel: {
-    fontSize: 11,
-    fontWeight: '600',
+  kpiCardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     marginBottom: 2,
   },
+  kpiLabel: { fontSize: 11, fontWeight: '600' },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
+    borderWidth: 1.5,
     borderRadius: 12,
     paddingHorizontal: 12,
-    height: 42,
+    height: 48,
     gap: 8,
     marginTop: 10,
   },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-  },
-  countHint: {
-    fontSize: 12,
-    fontWeight: '500',
-    marginTop: 8,
-    marginBottom: 6,
-  },
-  listContent: {
-    paddingHorizontal: 14,
-    paddingBottom: 20,
-    gap: 8,
-  },
+  searchInput: { flex: 1, fontSize: 14 },
+  countHint: { fontSize: 12, fontWeight: '500', marginTop: 8, marginBottom: 6 },
+  listContent: { paddingHorizontal: 14, paddingBottom: 20, gap: 8 },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -323,52 +376,26 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 12,
     padding: 12,
+    minHeight: 58,
   },
-  rowLeft: {
-    flex: 1,
-    marginRight: 10,
+  rowLeft: { flex: 1, marginRight: 10 },
+  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  dot: { width: 9, height: 9, borderRadius: 5 },
+  busId: { fontSize: 15, fontWeight: '700' },
+  rowStatusPill: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  statusTag: { fontSize: 11, fontWeight: '600' },
+  routeText: { fontSize: 12, marginTop: 3, paddingLeft: 16 },
+  rowRight: { alignItems: 'flex-end' },
+  speedText: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  ageText: { fontSize: 11, fontVariant: ['tabular-nums'], marginTop: 2 },
+  skeletonWrap: { gap: 8, paddingTop: 4, alignItems: 'center' },
+  skeletonRow: {
+    width: '100%',
+    height: 58,
+    borderRadius: 12,
+    borderWidth: 1,
+    opacity: 0.55,
   },
-  rowTitleLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-  },
-  dot: {
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-  },
-  busId: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  statusTag: {
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  routeText: {
-    fontSize: 12,
-    marginTop: 3,
-    paddingLeft: 16,
-  },
-  rowRight: {
-    alignItems: 'flex-end',
-  },
-  speedText: {
-    fontSize: 13,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  ageText: {
-    fontSize: 11,
-    fontVariant: ['tabular-nums'],
-    marginTop: 2,
-  },
-  emptyBox: {
-    padding: 36,
-    alignItems: 'center',
-  },
-  emptyText: {
-    fontSize: 14,
-  },
+  emptyBox: { padding: 36, alignItems: 'center' },
+  emptyText: { fontSize: 14, marginTop: 8 },
 })

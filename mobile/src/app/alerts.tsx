@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'expo-router'
 import { AlertTriangle, CheckCircle2, WifiOff } from 'lucide-react-native'
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native'
-import Animated, { FadeInRight } from 'react-native-reanimated'
+import Animated, { FadeInRight, FadeOutLeft } from 'react-native-reanimated'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { STATUS_COLORS, useAppTheme } from '../constants/branding'
 import { useFleetStore } from '../stores/fleetStore'
@@ -38,7 +38,9 @@ export default function AlertsScreen() {
           <Pressable
             onPress={markAllAlertsRead}
             disabled={unreadCount === 0}
-            style={styles.actionLink}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: unreadCount === 0 }}
+            style={[styles.actionLink, unreadCount === 0 && styles.disabledAction]}
           >
             <Text
               style={[
@@ -52,7 +54,9 @@ export default function AlertsScreen() {
           <Pressable
             onPress={clearAlerts}
             disabled={alerts.length === 0}
-            style={styles.actionLink}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: alerts.length === 0 }}
+            style={[styles.actionLink, alerts.length === 0 && styles.disabledAction]}
           >
             <Text style={[styles.linkText, { color: colors.muted }]}>Clear</Text>
           </Pressable>
@@ -96,6 +100,7 @@ export default function AlertsScreen() {
           return (
             <Animated.View
               entering={FadeInRight.delay(Math.min(index, 8) * 35).duration(240)}
+              exiting={FadeOutLeft.duration(180)}
             >
               <Pressable
                 onPress={() => {
@@ -110,6 +115,8 @@ export default function AlertsScreen() {
                       ? colors.card
                       : `${colors.accent}12`,
                     borderColor: item.read ? colors.border : colors.accent,
+                    borderLeftColor: iconColor,
+                    borderLeftWidth: 4,
                   },
                 ]}
               >
@@ -147,7 +154,8 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 20, fontWeight: '700' },
   headerActions: { flexDirection: 'row', gap: 14 },
-  actionLink: { paddingVertical: 4 },
+  actionLink: { paddingVertical: 8, paddingHorizontal: 4, minHeight: 36 },
+  disabledAction: { opacity: 0.45 },
   linkText: { fontSize: 13, fontWeight: '600' },
   list: { paddingHorizontal: 14, paddingBottom: 20, gap: 8 },
   emptyCard: {

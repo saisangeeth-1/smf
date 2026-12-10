@@ -1,5 +1,7 @@
 import { DarkTheme, DefaultTheme, Tabs, ThemeProvider } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
+import { StatusBar } from 'expo-status-bar'
+import * as SystemUI from 'expo-system-ui'
 import { Bell, Bus, MapPin, Settings } from 'lucide-react-native'
 import { useEffect } from 'react'
 import { StyleSheet } from 'react-native'
@@ -24,6 +26,10 @@ export default function RootLayout() {
   const unreadCount = alerts.reduce((acc, a) => (a.read ? acc : acc + 1), 0)
 
   useEffect(() => {
+    SystemUI.setBackgroundColorAsync(colors.bg).catch(() => undefined)
+  }, [colors.bg])
+
+  useEffect(() => {
     void startFleetController().finally(() => {
       SplashScreen.hideAsync().catch(() => undefined)
     })
@@ -38,6 +44,7 @@ export default function RootLayout() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         <ThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
           {showLogin ? (
             <LoginModal />
