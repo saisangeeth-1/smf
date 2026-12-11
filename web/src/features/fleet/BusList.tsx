@@ -28,11 +28,15 @@ interface BusListRowProps {
   routeName: string
   routeColour?: string
   status: BusStatus
-  speedKmh: number
+  speedKmh?: number
   lastSeen: string
   isSelected: boolean
   entranceDelay?: number
   onSelect: (busId: string) => void
+}
+
+function formatSpeed(speed: number): string {
+  return speed.toFixed(1) + ' km/h'
 }
 
 function getShortRouteCode(routeId?: string): string | null {
@@ -118,7 +122,7 @@ const BusListRow = memo(function BusListRow({
           </div>
 
           <span className="shrink-0 text-xs font-semibold tabular-nums text-brand-text dark:text-slate-100">
-            {speedKmh.toFixed(1)} km/h
+            {speedKmh === undefined ? '—' : formatSpeed(speedKmh)}
           </span>
         </div>
 
@@ -167,7 +171,11 @@ export function BusList({
 }: BusListProps) {
   const [query, setQuery] = useState('')
   const [hasStaggered, setHasStaggered] = useState(false)
-  const totalCount = Object.keys(buses).length
+  const sortedBuses = useMemo(
+    () => [...new Set([...Object.keys(busRoutes), ...Object.keys(buses)])].sort(),
+    [busRoutes, buses],
+  )
+  const totalCount = sortedBuses.length
 
   useEffect(() => {
     if (totalCount > 0 && !hasStaggered) {
@@ -179,13 +187,8 @@ export function BusList({
   }, [totalCount, hasStaggered])
   const normalizedQuery = query.trim().toLowerCase()
 
-  const sortedBuses = useMemo(
-    () =>
-      Object.values(buses).sort((a, b) => a.bus_id.localeCompare(b.bus_id)),
-    [buses],
-  )
-
-  const filteredBuses = sortedBuses.filter((reading) => {
+  const filteredBuses = sortedBuses.filter((busId) => {
+    const reading = buses[busId]
     if (statusFilter !== null) {
       const status = computeBusStatus(reading, nowMs, serverOffsetMs)
       if (status !== statusFilter) {
@@ -195,10 +198,10 @@ export function BusList({
     if (!normalizedQuery) {
       return true
     }
-    const routeName = busRoutes[reading.bus_id] ?? 'Unregistered'
-    const registration = busRegistrations[reading.bus_id] ?? ''
+    const routeName = busRoutes[busId] ?? 'Unregistered'
+    const registration = busRegistrations[busId] ?? ''
     return (
-      reading.bus_id.toLowerCase().includes(normalizedQuery) ||
+      busId.toLowerCase().includes(normalizedQuery) ||
       routeName.toLowerCase().includes(normalizedQuery) ||
       (registration.length > 0 &&
         registration.toLowerCase().includes(normalizedQuery))
@@ -253,32 +256,31 @@ export function BusList({
             No matching buses
           </li>
         ) : (
-          filteredBuses.map((reading, index) => {
-            const routeName = busRoutes[reading.bus_id] ?? 'Unregistered'
-            const routeId = busRouteIds[reading.bus_id]
+          filteredBuses.map((busId, index) => {
+            const reading = buses[busId]
+            const routeName = busRoutes[busId] ?? 'Unregistered'
+            const routeId = busRouteIds[busId]
             const routeColour = routeId ? routeColours[routeId] : undefined
-            const registration = busRegistrations[reading.bus_id]
+            const registration = busRegistrations[busId]
             const status = computeBusStatus(reading, nowMs, serverOffsetMs)
-            const lastSeen = formatRelativeAge(
-              reading.received_at,
-              nowMs,
-              serverOffsetMs,
-            )
+            const lastSeen = reading
+              ? formatRelativeAge(reading.received_at, nowMs, serverOffsetMs)
+              : 'No position yet'
             const entranceDelay =
               !hasStaggered && index < 12 ? 0.22 + index * 0.024 : undefined
 
             return (
               <BusListRow
-                key={reading.bus_id}
-                busId={reading.bus_id}
+                key={busId}
+                busId={busId}
                 registration={registration}
                 routeId={routeId}
                 routeName={routeName}
                 routeColour={routeColour}
                 status={status}
-                speedKmh={reading.speed_kmh}
+                speedKmh={reading?.speed_kmh}
                 lastSeen={lastSeen}
-                isSelected={reading.bus_id === selectedBusId}
+                isSelected={busId === selectedBusId}
                 entranceDelay={entranceDelay}
                 onSelect={onSelectBus}
               />

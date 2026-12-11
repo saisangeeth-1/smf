@@ -23,10 +23,11 @@ export function computeBusStatus(
   reading: Pick<
     TelemetryReading,
     'received_at' | 'fix_time' | 'gps_valid' | 'speed_kmh'
-  >,
+  > | undefined,
   localNowMs: number,
   serverOffsetMs = 0,
 ): BusStatus {
+  if (!reading) return 'offline'
   const serverNowMs = localNowMs + serverOffsetMs
   const contactAgeMs = serverNowMs - Date.parse(reading.received_at)
   const fixAgeMs = serverNowMs - Date.parse(reading.fix_time)

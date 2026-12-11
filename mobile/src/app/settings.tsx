@@ -10,7 +10,7 @@ import {
 } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useAppTheme } from '../constants/branding'
-import { logoutAdmin } from '../services/authClient'
+import { logoutAdmin, saveBackendUrl } from '../services/authClient'
 import {
   setMockFleetSize,
   setMockPlaybackSpeed,
@@ -20,6 +20,7 @@ import type {
   FleetSizeOption,
   PlaybackSpeed,
 } from '../services/mockFleetDataSource'
+import { normalizeBackendUrl } from '../services/backendUrl'
 import { useFleetStore, type ThemePreference } from '../stores/fleetStore'
 
 const THEME_OPTIONS: { key: ThemePreference; label: string }[] = [
@@ -47,6 +48,26 @@ export default function SettingsScreen() {
   const setAuthState = useFleetStore((s) => s.setAuthState)
 
   const [urlDraft, setUrlDraft] = useState(apiBaseUrl)
+  const [urlError, setUrlError] = useState<string | null>(null)
+
+  async function applyBackendUrl() {
+    const url = normalizeBackendUrl(urlDraft)
+    if (!url) {
+      setUrlError('Enter an HTTPS origin or the local ADB reverse URL.')
+      return
+    }
+    setUrlError(null)
+    try {
+      await saveBackendUrl(url)
+      if (url !== apiBaseUrl) {
+        useFleetStore.getState().resetFleet()
+        setApiBaseUrl(url)
+      }
+      await startFleetController()
+    } catch {
+      setUrlError('Could not save the backend URL.')
+    }
+  }
 
   return (
     <SafeAreaView
@@ -234,11 +255,9 @@ export default function SettingsScreen() {
                   },
                 ]}
               />
+              {urlError && <Text style={{ color: colors.muted }}>{urlError}</Text>}
               <Pressable
-                onPress={() => {
-                  setApiBaseUrl(urlDraft)
-                  void startFleetController()
-                }}
+                onPress={() => void applyBackendUrl()}
                 style={[styles.applyBtn, { backgroundColor: colors.accent }]}
               >
                 <Text style={styles.applyText}>Apply & Reconnect</Text>

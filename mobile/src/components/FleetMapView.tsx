@@ -177,16 +177,17 @@ export function FleetMapView({
     }
   }, [selectedBusId, trails])
 
-  // Follow mode: smooth camera tracking without altering authoritative data
+  const followedBus = followBus && selectedBusId ? buses[selectedBusId] : undefined
+  const followLongitude = followedBus?.longitude
+  const followLatitude = followedBus?.latitude
+  // Other vehicles and repeated fixes must not restart a follow animation.
   useEffect(() => {
-    if (!followBus || !selectedBusId) return
-    const bus = buses[selectedBusId]
-    if (!bus) return
+    if (!mapReady || followLongitude === undefined || followLatitude === undefined) return
     cameraRef.current?.flyTo({
-      center: [bus.longitude, bus.latitude],
-      duration: 450,
+      center: [followLongitude, followLatitude],
+      duration: reducedMotion ? 0 : 450,
     })
-  }, [followBus, selectedBusId, buses])
+  }, [mapReady, selectedBusId, followLongitude, followLatitude, reducedMotion])
 
   // Selection focus when tapped from Fleet or Alerts
   useEffect(() => {

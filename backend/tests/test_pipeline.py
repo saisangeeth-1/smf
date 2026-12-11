@@ -177,7 +177,7 @@ def test_ingestion_validation_dedupe_ooo_and_gps_invalid(pipeline_db: str) -> No
                             "latitude": 13.5,
                             "longitude": 80.9,
                             "gps_valid": False,
-                            "fix_time": (base + timedelta(seconds=5)).isoformat(),
+                            "fix_time": base.isoformat(),
                         }
                     ).encode(),
                     received_at=base + timedelta(seconds=5),
@@ -200,6 +200,52 @@ def test_ingestion_validation_dedupe_ooo_and_gps_invalid(pipeline_db: str) -> No
                 assert wkt == "POINT(80.2401 12.9501)"
                 th_count = await session.scalar(select(func.count()).select_from(TelemetryHistory))
                 assert th_count == 2
+
+            # Hold the GPS epoch through successive loss heartbeats, then replay
+            # the first heartbeat and verify it cannot extend the device contact.
+            loss_fix = base
+            heartbeat = {
+                **valid_payload,
+                "sequence": 14,
+                "gps_valid": False,
+                "speed_kmh": 0,
+                "fix_time": loss_fix.isoformat(),
+            }
+
+            async def receive(payload: dict, elapsed: int):
+                return await ingestor.process_envelope(
+                    RawMqttEnvelope(
+                        topic="sjit/fleet/BUS_001/telemetry",
+                        payload=json.dumps(payload).encode(),
+                        received_at=base + timedelta(seconds=elapsed),
+                    )
+                )
+
+            assert await receive(heartbeat, 10) is not None
+            assert await receive({**heartbeat, "sequence": 15}, 15) is not None
+            assert await receive(heartbeat, 20) is None
+            assert ingestor.metrics.rejected_duplicate == 2
+
+            async with factory() as session:
+                lp = await session.get(LatestPosition, "BUS_001")
+                assert lp is not None
+                assert lp.sequence == 15
+                assert lp.fix_time == loss_fix
+                assert lp.received_at == base + timedelta(seconds=15)
+                assert lp.gps_valid is False
+                assert lp.speed_kmh == 0
+                assert (lp.latitude, lp.longitude) == (12.9501, 80.2401)
+
+            # A fresh fix after reboot can carry a lower sequence. An older
+            # fix still cannot replace the current state.
+            rebooted = {
+                **valid_payload,
+                "sequence": 1,
+                "fix_time": (base - timedelta(seconds=30)).isoformat(),
+            }
+            assert await receive(rebooted, 25) is None
+            rebooted["fix_time"] = (base + timedelta(seconds=25)).isoformat()
+            assert await receive(rebooted, 25) is not None
 
             # 7. Bounded queue overflow drops safely
             assert ingestor.enqueue("sjit/fleet/BUS_001/telemetry", b"{}", base) is True

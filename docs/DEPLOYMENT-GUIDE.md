@@ -1,5 +1,10 @@
 # SJIT Smart Fleet Management — Production Deployment Guide (B8)
 
+## M7 laptop deployment
+
+For the laptop-hosted M7 candidate, use the local loopback Compose and Android instructions in the release guide. [M7 laptop release guide](M7-LAPTOP-RELEASE.md)
+
+
 > **Distinction**: Local acceptance was verified on Windows 11 + WSL 2 (`3 GB` RAM) using `compose.prod.yaml` at `https://127.0.0.1:8443/` and `127.0.0.1:8883`. Actual college-server deployment and physical STM32 + A7672S hardware integration are pending B9.
 
 ---

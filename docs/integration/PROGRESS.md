@@ -37,3 +37,8 @@
 1. **Docker Desktop (Admin/GUI)**: Start `com.docker.service` as Administrator (`Start-Service com.docker.service`) and open Docker Desktop, then run `docker compose up -d --build`, `alembic upgrade head`, `seed --count 120`, `provision_admin`, and full `backend/tests` without `SKIP_DB_TESTS=1`.
 2. **Physical Arduino + NEO-6M**: Connect UNO via USB, flash `TEST_MODE=4` then `TEST_MODE=0, DEBUG_MODE=1`, obtain an outdoor GNSS fix, and run `serial_mqtt_bridge.py` to verify live `BUS_001` ingestion on Web and Mobile (via `adb reverse`).
 3. **Physical A7672S LTE + SIM**: Configure `Config.h` (`LTE_APN`, public TLS `MQTT_HOST`, port `8883`, per-device credentials, CA cert) and verify `TEST_MODE=3` and `TEST_MODE=0, DEBUG_MODE=2`.
+
+
+## M6.7 continuation
+
+See the [M6.7 runbook](../hardware/PHYSICAL-LTE-INTEGRATION.md) for the integrated firmware, current build measurements, isolated PostGIS and Mosquitto verification, and the outstanding physical acceptance checks.

@@ -242,6 +242,21 @@ The agent updates this file after finishing each milestone. Work in order; do no
 - [x] **Automated Maintenance & Monitoring**: Created `ops/db_maintenance.{ps1,sh}`, `ops/backup_db.{ps1,sh}`, and `ops/check_status.{ps1,sh}`; verified `ensure-partitions`, `prune` dry-run, binary `pg_dump` (`74.2 KB`), and disposable `pg_restore` (`120` buses, `1` admin).
 - [x] **Local Acceptance & Docs**: Verified `127.0.0.1:1883` closed, `Secure; HttpOnly; SameSite=lax` cookie, `WSS` telemetry & `4401` logout revocation, `120` buses across container restarts (`~213.78 MiB` combined RAM), and created `DEPLOYMENT-GUIDE.md`, `PRODUCTION-CHECKLIST.md`, `OPERATIONS-GUIDE.md`, `FINAL-SYSTEM-REPORT.md`. (Note: built-in webview browser rejected untrusted local dev CA with `net::ERR_CERT_AUTHORITY_INVALID`.)
 
+
+### M6.7 — Physical LTE firmware integration
+
+- 2026-12-11, context and specification. Confirmed the clean `feat/physical-lte-integration` baseline `0cec123` and backup branch. Reviewed the hardware-team diff and retained the v1 identity, five-second cadence, QoS 1 and Compose ingestion path.
+- Implementation. Integrated the modular modem, MQTT, identity and LCD firmware. Restored durable EEPROM reservations, GPS-loss heartbeats and correlated USB acknowledgements. Separated MQTT and cellular UART ownership and fixed monitor scheduling and interrupted-publish completion. Added optional per-bus password hashes and same-epoch replay rejection without a schema migration.
+- Software verification. Eight UNO builds fit, including the CA provisioning configuration. C++ EEPROM/UART fixtures, PostgreSQL backend (20), Python bridge (7), simulator (16), web (61), mobile (4), both Compose validations and isolated MQTT TLS/ACL verification passed. Web typecheck, lint and build and mobile typecheck and lint passed.
+- Physical handoff pending. Qualify the real modem firmware, SIM, TLS hostname/date behavior, EEPROM and watchdog recovery, stack high-water, and confirm simultaneous authenticated web/mobile display of the same committed GPS readings. See the [M6.7 runbook](hardware/PHYSICAL-LTE-INTEGRATION.md).
+
+
+### M7 — Software completion and hardware-ready release
+
+- Context. Physical GNSS, LTE and hardware acceptance are deferred. The laptop-hosted Docker Compose stack remains authoritative. M6.7 firmware and the live BUS_121 / DEV_121 enrollment were preserved.
+- Implementation. Fleet membership is derived independently of position data on web and mobile. The clients retain REST metadata and position recovery while the socket is unavailable, bound access-denial retries, and preserve the latest contact time across same-fix replays. Mobile follow updates use the selected bus coordinates. The localhost origin defaults, PowerShell lifecycle scripts and Android loopback network policy are recorded in the [laptop release guide](M7-LAPTOP-RELEASE.md).
+- Verification. Backend 20, web 64, mobile 10, bridge 7 and simulator 16 tests passed. The isolated 30/120-bus live checks committed 48/180 packets. The signed standalone APK launched on the x86_64 emulator. Authenticated Android fleet validation and physical GPS, LTE, hardware and wireless acceptance remain pending.
+
 ## Decisions log
 
 | Decision | Choice | Reason |

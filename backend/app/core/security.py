@@ -179,11 +179,15 @@ def is_allowed_origin(origin: str | None, settings: Settings) -> bool:
     return normalized in allowed
 
 
+class WebSocketOriginError(WebSocketAuthError):
+    """The origin is outside the configured allowlist."""
+
+
 async def authenticate_websocket(websocket: WebSocket) -> tuple[AdminUser, float | None]:
     """Validate WebSocket origin and session via HttpOnly cookie or Authorization header."""
     settings: Settings = websocket.app.state.settings
     if not is_allowed_origin(websocket.headers.get("origin"), settings):
-        raise WebSocketAuthError("Untrusted WebSocket origin")
+        raise WebSocketOriginError("Untrusted WebSocket origin")
 
     if not settings.require_auth:
         return (

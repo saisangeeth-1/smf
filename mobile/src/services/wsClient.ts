@@ -5,7 +5,7 @@ import {
 } from '../types/telemetry'
 import { getStoredToken } from './authClient'
 import type { ConnectionStatus } from './FleetDataSource'
-import { fetchLatestPositions } from './restClient'
+import { ApiClientError, fetchLatestPositions } from './restClient'
 
 export function buildWsUrl(baseUrl: string): string {
   const trimmed = baseUrl.trim().replace(/\/+$/, '')
@@ -25,164 +25,198 @@ export interface MobileWsClientOptions {
   onSnapshot: (snapshot: LatestPositionsSnapshot) => void
   onPosition: (reading: TelemetryReading) => void
   onHeartbeat: (serverTimeMs: number) => void
-  onAuthError: () => void
+  onError: (error: ApiClientError) => void
 }
 
 export class MobileWsClient {
-  private readonly opts: MobileWsClientOptions
   private ws: WebSocket | null = null
   private stopped = true
+  private epoch = 0
   private retryAttempt = 0
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private feedTimer: ReturnType<typeof setInterval> | null = null
   private lastMessageAt = 0
-  private snapshotInFlight = false
-  private bufferedMessages: TelemetryReading[] = []
+  private recovery: AbortController | null = null
+  private denied = false
 
-  constructor(opts: MobileWsClientOptions) {
-    this.opts = opts
-  }
+  constructor(private readonly opts: MobileWsClientOptions) {}
 
   start(): void {
     if (!this.stopped) return
     this.stopped = false
-    this.retryAttempt = 0
     this.lastMessageAt = Date.now()
     this.feedTimer = setInterval(() => {
-      const stale = Date.now() - this.lastMessageAt > 30_000
-      this.opts.onFeedWarningChange(stale)
+      this.opts.onFeedWarningChange(Date.now() - this.lastMessageAt > 30_000)
     }, 5000)
-    void this.openAndRecover()
+    this.reconnectNow()
   }
 
   stop(): void {
     this.stopped = true
-    if (this.retryTimer) {
-      clearTimeout(this.retryTimer)
-      this.retryTimer = null
-    }
-    if (this.feedTimer) {
-      clearInterval(this.feedTimer)
-      this.feedTimer = null
-    }
-    if (this.ws) {
-      try {
-        this.ws.close(1000, 'Client stop')
-      } catch {
-        // ignore
-      }
-      this.ws = null
-    }
+    this.resetConnection()
+    if (this.feedTimer) clearInterval(this.feedTimer)
+    this.feedTimer = null
     this.opts.onConnectionStateChange('disconnected')
   }
 
   reconnectNow(): void {
-    if (this.stopped) return
-    if (this.ws) {
-      try {
-        this.ws.close(1000, 'Foreground refresh')
-      } catch {
-        // ignore
-      }
-      this.ws = null
-    }
-    if (this.retryTimer) {
-      clearTimeout(this.retryTimer)
-      this.retryTimer = null
-    }
+    if (this.stopped || this.denied) return
+    this.resetConnection()
     this.retryAttempt = 0
-    void this.openAndRecover()
+    void this.connect(this.epoch)
   }
 
-  private async openAndRecover(): Promise<void> {
-    if (this.stopped) return
-    this.opts.onConnectionStateChange(
-      this.retryAttempt > 0 ? 'reconnecting' : 'connecting',
-    )
+  private resetConnection(): void {
+    this.epoch += 1
+    if (this.retryTimer) clearTimeout(this.retryTimer)
+    this.retryTimer = null
+    this.recovery?.abort()
+    this.recovery = null
+    const ws = this.ws
+    this.ws = null
+    if (ws) ws.close()
+  }
 
-    const token = await getStoredToken()
-    const wsUrl = buildWsUrl(this.opts.baseUrl)
+  private rejectAccess(status: number): void {
+    this.denied = true
+    this.stop()
+    this.opts.onFeedWarningChange(true)
+    this.opts.onError(new ApiClientError('WebSocket access rejected', status))
+  }
+
+  private scheduleReconnect(epoch: number): void {
+    if (this.stopped || this.epoch !== epoch) return
+    if (this.retryAttempt >= 6) {
+      this.opts.onConnectionStateChange('disconnected')
+      this.opts.onFeedWarningChange(true)
+      return
+    }
+    this.opts.onConnectionStateChange('reconnecting')
+    const delay = Math.min(30_000, 1000 * 2 ** this.retryAttempt++)
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null
+      void this.connect(epoch)
+    }, delay)
+  }
+
+  private async connect(epoch: number): Promise<void> {
+    if (this.stopped || this.epoch !== epoch) return
+    this.opts.onConnectionStateChange(this.retryAttempt ? 'reconnecting' : 'connecting')
+
+    const token = await getStoredToken(this.opts.baseUrl)
+    if (this.stopped || this.epoch !== epoch) return
+    if (!token) {
+      this.rejectAccess(401)
+      return
+    }
     type RnWsCtor = new (
       url: string,
-      protocols?: string | string[],
-      options?: { headers?: Record<string, string> },
+      protocols: undefined,
+      options: { headers: Record<string, string> },
     ) => WebSocket
 
     const WsCtor = WebSocket as unknown as RnWsCtor
-    const ws = new WsCtor(
-      wsUrl,
-      undefined,
-      token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
-    )
+    let ws: WebSocket
+    try {
+      ws = new WsCtor(buildWsUrl(this.opts.baseUrl), undefined, {
+        headers: { Authorization: 'Bearer ' + token },
+      })
+    } catch {
+      this.scheduleReconnect(epoch)
+      return
+    }
     this.ws = ws
+    let handshakeStatus: number | undefined
+    let opened = false
+    let buffering = true
+    const pending: TelemetryReading[] = []
 
     ws.onopen = async () => {
-      if (this.stopped || this.ws !== ws) return
-      this.retryAttempt = 0
-      this.lastMessageAt = Date.now()
-      this.opts.onFeedWarningChange(false)
-      this.snapshotInFlight = true
-      this.bufferedMessages = []
-
+      if (this.ws !== ws) return
+      opened = true
+      const controller = new AbortController()
+      this.recovery = controller
       try {
-        const snapshot = await fetchLatestPositions(this.opts.baseUrl)
-        if (this.stopped || this.ws !== ws) return
+        const snapshot = await fetchLatestPositions(this.opts.baseUrl, controller.signal)
+        if (this.ws !== ws || controller.signal.aborted) return
         this.opts.onSnapshot(snapshot)
-        for (const buffered of this.bufferedMessages) {
-          this.opts.onPosition(buffered)
-        }
-        this.bufferedMessages = []
-        this.snapshotInFlight = false
+        for (const reading of pending) this.opts.onPosition(reading)
+        pending.length = 0
+        buffering = false
+        this.retryAttempt = 0
+        this.lastMessageAt = Date.now()
+        this.opts.onFeedWarningChange(false)
         this.opts.onConnectionStateChange('connected')
-      } catch (err) {
-        this.snapshotInFlight = false
-        if (err && typeof err === 'object' && 'status' in err && err.status === 401) {
-          this.opts.onAuthError()
-          this.stop()
-          return
+      } catch (error) {
+        if (this.ws !== ws || controller.signal.aborted) return
+        if (error instanceof ApiClientError && (error.status === 401 || error.status === 403)) {
+          this.rejectAccess(error.status)
+        } else {
+          ws.close()
         }
-        ws.close()
+      } finally {
+        if (this.recovery === controller) this.recovery = null
       }
     }
 
     ws.onmessage = (event) => {
-      if (this.stopped || this.ws !== ws) return
-      this.lastMessageAt = Date.now()
-      this.opts.onFeedWarningChange(false)
+      if (this.ws !== ws) return
       try {
-        const json: unknown = JSON.parse(String(event.data))
-        const parsed = wsMessageSchema.safeParse(json)
+        const parsed = wsMessageSchema.safeParse(JSON.parse(String(event.data)))
         if (!parsed.success) return
+        this.lastMessageAt = Date.now()
+        this.opts.onFeedWarningChange(false)
         if (parsed.data.type === 'heartbeat') {
           this.opts.onHeartbeat(Date.parse(parsed.data.server_time))
-        } else if (this.snapshotInFlight) {
-          this.bufferedMessages.push(parsed.data.data)
-          if (this.bufferedMessages.length > 500) {
-            this.bufferedMessages.shift()
-          }
-        } else {
+        } else if (!buffering) {
           this.opts.onPosition(parsed.data.data)
+        } else if (pending.length >= 500) {
+          ws.close()
+        } else {
+          pending.push(parsed.data.data)
         }
       } catch {
-        // drop invalid JSON
+        // Drop malformed frames without affecting recovery.
       }
     }
 
-    ws.onclose = (event) => {
+    ws.onerror = (event) => {
+      const message = (event as { message?: string }).message ?? ''
+      const status = /(?:response|HTTP)[^0-9]*(401|403)\b/i.exec(message)?.[1]
+      if (status) handshakeStatus = Number(status)
+    }
+
+    ws.onclose = async (event) => {
       if (this.ws !== ws) return
       this.ws = null
-      if (this.stopped) return
-      if (event.code === 4401) {
-        this.opts.onAuthError()
-        this.stop()
+      this.recovery?.abort()
+      this.recovery = null
+      if (event.code === 4401 || event.code === 4403 || handshakeStatus === 401) {
+        this.rejectAccess(event.code === 4403 ? 403 : 401)
         return
       }
-      this.opts.onConnectionStateChange('reconnecting')
-      const delayMs = Math.min(30_000, 1000 * 2 ** this.retryAttempt)
-      this.retryAttempt += 1
-      this.retryTimer = setTimeout(() => {
-        void this.openAndRecover()
-      }, delayMs)
+      // A pre-upgrade HTTP 403 can also mean the bearer token expired.
+      if (!opened) {
+        const controller = new AbortController()
+        this.recovery = controller
+        try {
+          await fetchLatestPositions(this.opts.baseUrl, controller.signal)
+        } catch (error) {
+          if (this.epoch !== epoch) return
+          if (error instanceof ApiClientError && (error.status === 401 || error.status === 403)) {
+            this.rejectAccess(error.status)
+            return
+          }
+        } finally {
+          if (this.recovery === controller) this.recovery = null
+        }
+        if (this.epoch !== epoch) return
+        if (handshakeStatus === 403) {
+          this.rejectAccess(403)
+          return
+        }
+      }
+      this.scheduleReconnect(epoch)
     }
   }
 }

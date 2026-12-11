@@ -22,10 +22,11 @@ async function fetchJson(
   path: string,
   signal?: AbortSignal,
 ): Promise<unknown> {
-  const token = await getStoredToken()
+  const token = await getStoredToken(baseUrl)
   const controller = new AbortController()
   const onAbort = () => controller.abort()
-  signal?.addEventListener('abort', onAbort, { once: true })
+  if (signal?.aborted) controller.abort()
+  else signal?.addEventListener('abort', onAbort, { once: true })
   const timer = setTimeout(() => controller.abort(), 10_000)
 
   try {

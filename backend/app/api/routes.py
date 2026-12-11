@@ -19,6 +19,7 @@ from sqlalchemy import select
 
 from app.core.security import (
     WebSocketAuthError,
+    WebSocketOriginError,
     authenticate_websocket,
     create_access_token,
     get_current_admin,
@@ -319,6 +320,9 @@ async def get_latest_positions(
 async def ws_telemetry_handler(websocket: WebSocket) -> None:
     try:
         admin, exp_ts = await authenticate_websocket(websocket)
+    except WebSocketOriginError:
+        await websocket.close(code=4403)
+        return
     except WebSocketAuthError:
         await websocket.close(code=4401)
         return

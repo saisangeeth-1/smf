@@ -7,6 +7,7 @@ import {
 } from '../src/maps/markerSmoother'
 import { evaluateIngest } from '../src/stores/ingestRules'
 import { evaluateAlertTransitions } from '../src/utils/alerts'
+import { normalizeBackendUrl } from '../src/services/backendUrl'
 import { computeBusStatus } from '../src/utils/status'
 
 const NOW = Date.parse('2026-12-10T10:00:00.000Z')
@@ -27,6 +28,26 @@ const makeReading = (overrides: Record<string, unknown> = {}) => ({
 })
 
 describe('mobile core telemetry & status logic', () => {
+  it('requires HTTPS away from the loopback interface', () => {
+    expect(normalizeBackendUrl('http://127.0.0.1:8000/')).toBe('http://127.0.0.1:8000')
+    expect(normalizeBackendUrl('https://fleet.example')).toBe('https://fleet.example')
+    expect(normalizeBackendUrl('http://192.168.0.20:8000')).toBeNull()
+    expect(normalizeBackendUrl('https://user:secret@fleet.example')).toBeNull()
+  })
+
+  it('treats enrollment without a reading as offline', () => {
+    expect(computeBusStatus(undefined, NOW)).toBe('offline')
+  })
+
+  it('rejects an older same-epoch heartbeat and accepts a fresh fix with a reset sequence', () => {
+    const last = evaluateIngest(makeReading({ sequence: 30 }), undefined)
+    if (last.status !== 'accepted') throw new Error('expected accepted position')
+    expect(evaluateIngest(makeReading({
+      sequence: 29, gps_valid: false, received_at: '2026-12-10T09:59:58.000Z',
+    }), last.reading)).toEqual({ status: 'rejected', reason: 'outOfOrder' })
+    expect(evaluateIngest(makeReading({ fix_time: '2026-12-10T10:00:00.000Z' }), last.reading).status).toBe('accepted')
+  })
+
   it('computeBusStatus enforces dual-clock thresholds', () => {
     expect(computeBusStatus(makeReading(), NOW, 0)).toBe('moving')
     expect(computeBusStatus(makeReading({ speed_kmh: 2 }), NOW, 0)).toBe('stopped')

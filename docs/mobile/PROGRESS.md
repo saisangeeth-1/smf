@@ -1,5 +1,10 @@
 # SJIT Smart Fleet Mobile (Android MVP) — Progress
 
+## M7 standalone Android
+
+The local ARM64 release build and USB testing instructions are recorded in the release guide. [M7 laptop release guide](../M7-LAPTOP-RELEASE.md)
+
+
 Branch: `feat/mobile-app`
 Directory: `mobile/`
 

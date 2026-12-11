@@ -48,6 +48,9 @@ services:
         rm -f /tmp/mosquitto_pwfile &&
         mosquitto_passwd -b -c /tmp/mosquitto_pwfile "$${MQTT_USER}" "$${MQTT_PASSWORD}" &&
         mosquitto_passwd -b /tmp/mosquitto_pwfile "$${MQTT_PUBLISHER_USER}" "$${MQTT_PUBLISHER_PASSWORD}" &&
+        (test ! -e /mosquitto/device-config/device-pwfile ||
+        cat /mosquitto/device-config/device-pwfile >> /tmp/mosquitto_pwfile) &&
+        awk -F: 'NF != 2 || !$$1 || !$$2 || seen[$$1]++ {exit 1}' /tmp/mosquitto_pwfile &&
         chown 1883:1883 /tmp/mosquitto_pwfile &&
         chmod 600 /tmp/mosquitto_pwfile &&
         exec /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf
@@ -57,6 +60,7 @@ services:
     volumes:
       - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./mosquitto/config/acl:/mosquitto/config/acl:ro
+      - ./mosquitto/config:/mosquitto/device-config:ro
       - ./mosquitto/certs:/mosquitto/certs:ro
       - mosquitto_data:/mosquitto/data
     networks:
@@ -86,7 +90,7 @@ services:
       API_HOST: ${API_HOST:-0.0.0.0}
       API_PORT: ${API_PORT:-8000}
       API_PREFIX: ${API_PREFIX:-/api}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173,http://localhost:8000,http://127.0.0.1:8000}
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://sjit_fleet:sjit_fleet_dev@postgres:5432/sjit_fleet}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
       DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}

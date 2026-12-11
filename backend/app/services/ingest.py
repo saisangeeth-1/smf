@@ -388,11 +388,31 @@ class TelemetryIngestor:
                         self._ack(envelope)
                         return None
 
-                    if parsed.fix_time < existing.fix_time.astimezone(timezone.utc):
+                    existing_fix = existing.fix_time.astimezone(timezone.utc)
+                    if parsed.fix_time < existing_fix:
                         self._metrics.rejected_out_of_order += 1
                         await session.rollback()
                         self._ack(envelope)
                         return None
+
+                    if parsed.fix_time == existing_fix:
+                        # Replayed GPS-loss heartbeats may have been superseded
+                        # by another sequence at the same fix time.
+                        seen_sequence = await session.scalar(
+                            select(TelemetryHistory.sequence)
+                            .where(
+                                TelemetryHistory.bus_id == parsed.bus_id,
+                                TelemetryHistory.fix_time == parsed.fix_time,
+                                TelemetryHistory.device_id == parsed.device_id,
+                                TelemetryHistory.sequence == parsed.sequence,
+                            )
+                            .limit(1)
+                        )
+                        if seen_sequence is not None:
+                            self._metrics.rejected_duplicate += 1
+                            await session.rollback()
+                            self._ack(envelope)
+                            return None
 
                 effective_lat = parsed.latitude
                 effective_lon = parsed.longitude

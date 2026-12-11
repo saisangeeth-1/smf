@@ -146,6 +146,7 @@ export function App() {
     const unsubscribeErrors = dataSource.onError
       ? dataSource.onError((err) => {
           if (err instanceof ApiClientError && err.status === 401) {
+            useFleetStore.getState().clear()
             setAuthState('unauthenticated')
           }
         })
@@ -180,9 +181,9 @@ export function App() {
     offline: 0,
   }
 
-  for (const reading of Object.values(buses)) {
+  for (const busId of new Set([...Object.keys(busRoutes), ...Object.keys(buses)])) {
     counts.total += 1
-    const status = computeBusStatus(reading, nowMs, serverOffsetMs)
+    const status = computeBusStatus(buses[busId], nowMs, serverOffsetMs)
     counts[status] += 1
   }
 
@@ -223,6 +224,8 @@ export function App() {
   }
 
   function handleLogout() {
+    setAuthState('checking')
+    useFleetStore.getState().clear()
     void logoutAdmin().finally(() => {
       setAuthState('unauthenticated')
     })

@@ -198,6 +198,9 @@ void telemetrySelfTest() {
   check(F("gps-loss heartbeat valid=false"), s == TELEMETRY_OK &&
         strstr_P(buf, PSTR("\"gps_valid\":false")) != NULL &&
         strstr_P(buf, PSTR("\"speed_kmh\":0.00")) != NULL);
+  check(F("gps-loss preserves last fix"), s == TELEMETRY_OK &&
+        strstr_P(buf, PSTR("\"latitude\":13.082700,\"longitude\":80.270700")) != NULL &&
+        strstr_P(buf, PSTR("\"fix_time\":\"2026-12-08T10:30:00Z\"")) != NULL);
 
   GnssFix oldDate = vec(13, 82700000UL, false, 80, 270700000UL, false, 1980);
   check(F("implausible year rejected"), telemetryBuild(oldDate, 9, buf, sizeof(buf), &len) == TELEMETRY_ERR_TIME);

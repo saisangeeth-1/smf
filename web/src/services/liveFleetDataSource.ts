@@ -48,6 +48,9 @@ export class LiveFleetDataSource {
 
   private started = false
   private metadataAbortController: AbortController | null = null
+  private bootstrap: AbortController | null = null
+  private bootstrapTimer: ReturnType<typeof setTimeout> | null = null
+  private nextMetadataRefresh = 0
   private currentConnectionState: WsConnectionState = 'disconnected'
   private currentFeedStale = false
   private busRoutes: Record<string, string> = {}
@@ -66,16 +69,16 @@ export class LiveFleetDataSource {
         onConnectionStateChange: (next) => this.handleConnectionState(next),
         onFeedWarningChange: (stale) => this.handleFeedWarning(stale),
         onSnapshot: (snapshot) => {
-          this.emitServerTime(snapshot.serverTimeMs)
-          for (const reading of snapshot.positions) {
-            this.emitReading(reading)
-          }
+          this.cancelBootstrap()
+          this.handleSnapshot(snapshot)
+          this.refreshMetadata()
         },
         onPosition: (reading) => {
           this.emitReading(reading)
         },
         onHeartbeat: (_serverTime, serverTimeMs) => {
           this.emitServerTime(serverTimeMs)
+          this.refreshMetadata()
         },
         onError: (err) => {
           this.emitError(err)
@@ -88,7 +91,18 @@ export class LiveFleetDataSource {
       return
     }
     this.started = true
-    void this.loadBusMetadata()
+    this.nextMetadataRefresh = 0
+    this.refreshMetadata()
+    this.bootstrapTimer = setTimeout(() => {
+      this.bootstrapTimer = null
+      const controller = new AbortController()
+      this.bootstrap = controller
+      void this.restClient.getLatestPositions({ signal: controller.signal }).then((snapshot) => {
+        if (this.started && !controller.signal.aborted) this.handleSnapshot(snapshot)
+      }).catch((err: unknown) => {
+        if (!controller.signal.aborted && err instanceof Error) this.emitError(err)
+      })
+    }, 350)
     this.wsClient.connect()
   }
 
@@ -97,6 +111,7 @@ export class LiveFleetDataSource {
       return
     }
     this.started = false
+    this.cancelBootstrap()
 
     if (this.metadataAbortController) {
       this.metadataAbortController.abort()
@@ -181,6 +196,24 @@ export class LiveFleetDataSource {
     geometry: LineString
   }> {
     return []
+  }
+
+  private cancelBootstrap(): void {
+    if (this.bootstrapTimer) clearTimeout(this.bootstrapTimer)
+    this.bootstrapTimer = null
+    this.bootstrap?.abort()
+    this.bootstrap = null
+  }
+
+  private handleSnapshot(snapshot: Awaited<ReturnType<FleetRestClient['getLatestPositions']>>): void {
+    this.emitServerTime(snapshot.serverTimeMs)
+    for (const reading of snapshot.positions) this.emitReading(reading)
+  }
+
+  private refreshMetadata(): void {
+    if (!this.started || this.nowMs() < this.nextMetadataRefresh) return
+    this.nextMetadataRefresh = this.nowMs() + 30_000
+    void this.loadBusMetadata()
   }
 
   private async loadBusMetadata(): Promise<void> {

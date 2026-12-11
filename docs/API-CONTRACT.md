@@ -42,8 +42,7 @@ Added by the backend, never by the device:
 |---|---|---|
 | received_at | string (ISO 8601 UTC) | Server receive time. Used for "device contact" age |
 
-Bus metadata (route number, registration, driver) is NOT sent every reading.
-It lives in the bus record (`GET /api/buses`).
+Bus metadata lives in the authenticated `GET /api/buses` response. An enrolled bus can appear there before its first reading. `GET /api/positions/latest` contains only buses with stored positions. Clients show a bus with no reading as offline and omit its map marker.
 
 ## 2. Validation (applied by backend AND dashboard)
 
@@ -145,8 +144,7 @@ Dashboard behaviour:
 4. On reconnect: reload the snapshot first, then resume messages.
 5. No message and no heartbeat for 30 s: show connection warning.
 
-Authentication on the WebSocket and REST API is a later milestone **[CONFIRM]**.
-The MVP assumes a trusted network or a simple shared token.
+Fleet REST and WebSocket requests use an administrator session. Web uses the HttpOnly session cookie and the native app can use a bearer token. The backend validates the WebSocket origin against the explicit deployment allowlist; native requests without an Origin still require authentication. A denied upgrade may appear as HTTP 403 to the client. Established sessions can be closed with code 4401 on expiry or revocation.
 
 ## 5. Mock and simulator
 

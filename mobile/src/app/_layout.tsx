@@ -7,6 +7,7 @@ import { useEffect } from 'react'
 import { StyleSheet } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { getStoredBackendUrl } from '../services/authClient'
 import { LoginModal } from '../components/LoginModal'
 import { useAppTheme } from '../constants/branding'
 import {
@@ -30,16 +31,22 @@ export default function RootLayout() {
   }, [colors.bg])
 
   useEffect(() => {
-    void startFleetController().finally(() => {
-      SplashScreen.hideAsync().catch(() => undefined)
+    let cancelled = false
+    void getStoredBackendUrl().then((url) => {
+      if (cancelled) return
+      useFleetStore.getState().setApiBaseUrl(url)
+      return startFleetController()
+    }).finally(() => {
+      if (!cancelled) SplashScreen.hideAsync().catch(() => undefined)
     })
     return () => {
+      cancelled = true
       stopFleetController()
     }
   }, [dataSourceMode])
 
-  const showLogin =
-    dataSourceMode === 'live' && authState === 'unauthenticated'
+  const showLogin = dataSourceMode === 'live' && authState === 'unauthenticated'
+  if (dataSourceMode === 'live' && authState === 'unknown') return null
 
   return (
     <GestureHandlerRootView style={styles.root}>

@@ -139,6 +139,34 @@ describe('LiveFleetDataSource', () => {
     vi.restoreAllMocks()
   })
 
+  it('loads REST positions when the WebSocket never opens', async () => {
+    const rest = {
+      getBuses: vi.fn().mockResolvedValue([]),
+      getLatestPositions: vi.fn().mockResolvedValue({
+        serverTimeMs: Date.now(),
+        positions: [{ bus_id: 'BUS_121' }],
+      }),
+    }
+    const readings: unknown[] = []
+    const source = new LiveFleetDataSource({
+      restClient: rest,
+      wsClient: {
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+        dispose: vi.fn(),
+        getState: () => 'connecting',
+        isFeedStale: () => false,
+        getDiagnostics: () => ({ invalidJsonCount: 0, invalidMessageCount: 0, bufferedOverflowCount: 0, reconnectAttempts: 0 }),
+      },
+    })
+    source.subscribe((reading) => readings.push(reading))
+    source.start()
+    await vi.advanceTimersByTimeAsync(351)
+    expect(rest.getLatestPositions).toHaveBeenCalledOnce()
+    expect(readings).toEqual([{ bus_id: 'BUS_121' }])
+    source.stop()
+  })
+
   it('loads bus metadata, initial snapshot, server clock offset, and live telemetry', async () => {
     const sockets: MockWebSocket[] = []
     const metadata: BusMetadata[] = [

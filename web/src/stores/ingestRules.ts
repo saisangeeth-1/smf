@@ -51,11 +51,12 @@ export function evaluateIngest(
     return { status: 'rejected', reason: 'duplicate' }
   }
 
-  if (
-    existing &&
-    Date.parse(reading.fix_time) < Date.parse(existing.fix_time)
-  ) {
-    return { status: 'rejected', reason: 'outOfOrder' }
+  if (existing) {
+    const fixOrder = Date.parse(reading.fix_time) - Date.parse(existing.fix_time)
+    if (fixOrder < 0 || (fixOrder === 0 &&
+        Date.parse(reading.received_at) < Date.parse(existing.received_at))) {
+      return { status: 'rejected', reason: 'outOfOrder' }
+    }
   }
 
   if (!reading.gps_valid) {

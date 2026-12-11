@@ -1,5 +1,7 @@
 import * as SecureStore from 'expo-secure-store'
+import { DEFAULT_BACKEND_URL, normalizeBackendUrl } from './backendUrl'
 
+const ENDPOINT_KEY = 'sjit_fleet_backend_url'
 const TOKEN_STORAGE_KEY = 'sjit_fleet_jwt_token'
 
 export interface AuthSession {
@@ -23,9 +25,24 @@ function extractSessionToken(setCookieHeader: string | null): string | null {
   return match ? match[1] : null
 }
 
-export async function getStoredToken(): Promise<string | null> {
+export async function getStoredBackendUrl(): Promise<string> {
+  const stored = await SecureStore.getItemAsync(ENDPOINT_KEY).catch(() => null)
+  return normalizeBackendUrl(stored ?? '') ?? DEFAULT_BACKEND_URL
+}
+
+export async function saveBackendUrl(url: string): Promise<void> {
+  await SecureStore.setItemAsync(ENDPOINT_KEY, url)
+}
+
+export async function getStoredToken(baseUrl: string): Promise<string | null> {
   try {
-    return await SecureStore.getItemAsync(TOKEN_STORAGE_KEY)
+    const raw = await SecureStore.getItemAsync(TOKEN_STORAGE_KEY)
+    if (!raw) return null
+    if (!raw.startsWith('{')) return baseUrl === DEFAULT_BACKEND_URL ? raw : null
+    const saved: unknown = JSON.parse(raw)
+    if (!saved || typeof saved !== 'object' || !('url' in saved) || saved.url !== baseUrl ||
+        !('token' in saved) || typeof saved.token !== 'string') return null
+    return saved.token
   } catch {
     return null
   }
@@ -42,7 +59,7 @@ export async function clearStoredToken(): Promise<void> {
 export async function checkAuthSession(
   baseUrl: string,
 ): Promise<AuthSession | null> {
-  const token = await getStoredToken()
+  const token = await getStoredToken(baseUrl)
   if (!token) return null
 
   const response = await fetch(`${baseUrl}/api/auth/me`, {
@@ -98,7 +115,7 @@ export async function loginAdmin(
       ? data.access_token.trim()
       : null) ?? extractSessionToken(response.headers.get('set-cookie'))
   if (token) {
-    await SecureStore.setItemAsync(TOKEN_STORAGE_KEY, token)
+    await SecureStore.setItemAsync(TOKEN_STORAGE_KEY, JSON.stringify({ url: baseUrl, token }))
   }
   return {
     username: data.username,
@@ -107,7 +124,7 @@ export async function loginAdmin(
 }
 
 export async function logoutAdmin(baseUrl: string): Promise<void> {
-  const token = await getStoredToken()
+  const token = await getStoredToken(baseUrl)
   try {
     await fetch(`${baseUrl}/api/auth/logout`, {
       method: 'POST',

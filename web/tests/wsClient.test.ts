@@ -105,6 +105,20 @@ describe('wsClient', () => {
     vi.restoreAllMocks()
   })
 
+  it.each([[4401, 401], [4403, 403]])('stops retries for close code %d', (code, status) => {
+    const ws = new MockWebSocket('ws://localhost')
+    const factory = vi.fn(() => ws)
+    const onError = vi.fn()
+    const client = createWsClient({ createWebSocket: factory, onError })
+    client.connect()
+    ws.onclose?.({ code } as CloseEvent)
+    vi.advanceTimersByTime(120_000)
+    expect(factory).toHaveBeenCalledOnce()
+    expect(client.getState()).toBe('disconnected')
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ status }))
+    client.dispose()
+  })
+
   it('connects and delivers valid position and heartbeat messages', () => {
     const sockets: MockWebSocket[] = []
     const states: WsConnectionState[] = []

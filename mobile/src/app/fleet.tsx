@@ -30,10 +30,14 @@ interface BusRowProps {
   routeName: string
   registration?: string
   status: BusStatus
-  speedKmh: number
+  speedKmh?: number
   lastSeen: string
   isSelected: boolean
   onPress: (busId: string) => void
+}
+
+function formatSpeed(speed: number): string {
+  return speed.toFixed(1) + ' km/h'
 }
 
 const BusRow = memo(function BusRow({
@@ -86,7 +90,7 @@ const BusRow = memo(function BusRow({
 
       <View style={styles.rowRight}>
         <Text style={[styles.speedText, { color: colors.text }]}>
-          {speedKmh.toFixed(1)} km/h
+          {speedKmh === undefined ? '—' : formatSpeed(speedKmh)}
         </Text>
         <Text style={[styles.ageText, { color: colors.muted }]}>{lastSeen}</Text>
       </View>
@@ -126,6 +130,11 @@ export default function FleetScreen() {
     return () => clearInterval(id)
   }, [])
 
+  const fleetIds = useMemo(
+    () => [...new Set([...Object.keys(busRoutes), ...Object.keys(buses)])].sort(),
+    [busRoutes, buses],
+  )
+
   const counts = useMemo(() => {
     const c: Record<'total' | BusStatus, number> = {
       total: 0,
@@ -134,34 +143,32 @@ export default function FleetScreen() {
       stale: 0,
       offline: 0,
     }
-    for (const r of Object.values(buses)) {
+    for (const id of fleetIds) {
       c.total += 1
-      c[computeBusStatus(r, nowMs, serverOffsetMs)] += 1
+      c[computeBusStatus(buses[id], nowMs, serverOffsetMs)] += 1
     }
     return c
-  }, [buses, nowMs, serverOffsetMs])
+  }, [buses, fleetIds, nowMs, serverOffsetMs])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return Object.values(buses)
-      .sort((a, b) => a.bus_id.localeCompare(b.bus_id))
-      .filter((r) => {
+    return fleetIds.filter((id) => {
         if (
           statusFilter &&
-          computeBusStatus(r, nowMs, serverOffsetMs) !== statusFilter
+          computeBusStatus(buses[id], nowMs, serverOffsetMs) !== statusFilter
         ) {
           return false
         }
         if (!q) return true
-        const route = (busRoutes[r.bus_id] ?? 'Unregistered').toLowerCase()
-        const reg = (busRegistrations[r.bus_id] ?? '').toLowerCase()
+        const route = (busRoutes[id] ?? 'Unregistered').toLowerCase()
+        const reg = (busRegistrations[id] ?? '').toLowerCase()
         return (
-          r.bus_id.toLowerCase().includes(q) ||
+          id.toLowerCase().includes(q) ||
           route.includes(q) ||
           (reg.length > 0 && reg.includes(q))
         )
       })
-  }, [buses, busRoutes, busRegistrations, statusFilter, query, nowMs, serverOffsetMs])
+  }, [buses, fleetIds, busRoutes, busRegistrations, statusFilter, query, nowMs, serverOffsetMs])
 
   const handleSelectBus = (busId: string) => {
     selectBus(busId)
@@ -277,7 +284,7 @@ export default function FleetScreen() {
 
       <FlatList
         data={filtered}
-        keyExtractor={(item) => item.bus_id}
+        keyExtractor={(id) => id}
         contentContainerStyle={styles.listContent}
         initialNumToRender={14}
         maxToRenderPerBatch={14}
@@ -307,18 +314,23 @@ export default function FleetScreen() {
             </View>
           )
         }
-        renderItem={({ item }) => (
-          <BusRow
-            busId={item.bus_id}
-            routeName={busRoutes[item.bus_id] ?? 'Unregistered'}
-            registration={busRegistrations[item.bus_id]}
-            status={computeBusStatus(item, nowMs, serverOffsetMs)}
-            speedKmh={item.speed_kmh}
-            lastSeen={formatRelativeAge(item.received_at, nowMs, serverOffsetMs)}
-            isSelected={item.bus_id === selectedBusId}
-            onPress={handleSelectBus}
-          />
-        )}
+        renderItem={({ item: id }) => {
+          const reading = buses[id]
+          return (
+            <BusRow
+              busId={id}
+              routeName={busRoutes[id] ?? 'Unregistered'}
+              registration={busRegistrations[id]}
+              status={computeBusStatus(reading, nowMs, serverOffsetMs)}
+              speedKmh={reading?.speed_kmh}
+              lastSeen={reading
+                ? formatRelativeAge(reading.received_at, nowMs, serverOffsetMs)
+                : 'No position yet'}
+              isSelected={id === selectedBusId}
+              onPress={handleSelectBus}
+            />
+          )
+        }}
       />
     </SafeAreaView>
   )

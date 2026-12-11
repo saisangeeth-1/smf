@@ -4,7 +4,7 @@ import {
   type TelemetryReading,
 } from '../types/telemetry'
 import { buildWebSocketUrl } from './apiConfig'
-import type { FleetRestClient } from './restClient'
+import { ApiClientError, type FleetRestClient } from './restClient'
 
 export type WsConnectionState =
   | 'connecting'
@@ -100,6 +100,7 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
   let disposed = false
 
   let reconnectAttempt = 0
+  let handshakeFailures = 0
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let watchdogTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -257,6 +258,12 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
         error instanceof Error
           ? error
           : new Error('Snapshot recovery failed')
+      if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) {
+        disconnect()
+        setFeedStale(true)
+        callbacks.onError?.(err)
+        return
+      }
       callbacks.onError?.(err)
 
       // Close the socket so normal exponential backoff retries recovery
@@ -354,6 +361,7 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
 
   function attachPageLifecycle(): void {
     if (typeof window !== 'undefined') {
+      window.addEventListener('online', handleOnline)
       window.addEventListener('pagehide', handlePageHide)
       window.addEventListener('pageshow', handlePageShow as EventListener)
     }
@@ -361,9 +369,44 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
 
   function detachPageLifecycle(): void {
     if (typeof window !== 'undefined') {
+      window.removeEventListener('online', handleOnline)
       window.removeEventListener('pagehide', handlePageHide)
       window.removeEventListener('pageshow', handlePageShow as EventListener)
     }
+  }
+
+  function handleOnline(): void {
+    if (!disposed && !intentionalClose && socket === null) {
+      handshakeFailures = 0
+      reconnectAttempt = 0
+      openSocket(false)
+    }
+  }
+
+  async function handleHandshakeFailure(closedEpoch: number): Promise<void> {
+    let restReachable = false
+    if (restClient) {
+      try {
+        await restClient.getLatestPositions()
+        restReachable = true
+      } catch (error) {
+        if (closedEpoch !== epoch || disposed) return
+        if (error instanceof ApiClientError && (error.status === 401 || error.status === 403)) {
+          disconnect()
+          setFeedStale(true)
+          callbacks.onError?.(error)
+          return
+        }
+      }
+    }
+    if (closedEpoch !== epoch || disposed || intentionalClose) return
+    if (restReachable && handshakeFailures >= RECONNECT_BACKOFF_MS.length) {
+      setState('disconnected')
+      setFeedStale(true)
+      callbacks.onError?.(new Error('WebSocket handshake unavailable after repeated attempts'))
+      return
+    }
+    scheduleReconnect()
   }
 
   function openSocket(isReconnect: boolean): void {
@@ -378,12 +421,15 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
 
     const ws = createWebSocket(url)
     socket = ws
+    let opened = false
     attachPageLifecycle()
 
     ws.onopen = () => {
       if (activeEpoch !== epoch || socket !== ws || disposed) {
         return
       }
+      opened = true
+      handshakeFailures = 0
       void runSnapshotRecovery(ws, activeEpoch)
     }
 
@@ -398,7 +444,7 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
       callbacks.onError?.(new Error('WebSocket connection error'))
     }
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (activeEpoch !== epoch || socket !== ws) {
         return
       }
@@ -410,6 +456,19 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
 
       if (intentionalClose || disposed) {
         setState('disconnected')
+      } else if (event?.code === 4401 || event?.code === 4403) {
+        setState('disconnected')
+        setFeedStale(true)
+        intentionalClose = true
+        callbacks.onError?.(new ApiClientError(
+          'WebSocket access rejected',
+          'HTTP_ERROR',
+          { status: event.code === 4401 ? 401 : 403 },
+        ))
+      } else if (!opened && event?.code !== 1000) {
+        handshakeFailures += 1
+        if (event?.code === 1006) void handleHandshakeFailure(activeEpoch)
+        else scheduleReconnect()
       } else {
         scheduleReconnect()
       }
@@ -420,6 +479,7 @@ export function createWsClient(options: WsClientOptions = {}): FleetWsClient {
     intentionalClose = true
     epoch += 1
     reconnectAttempt = 0
+    handshakeFailures = 0
     clearReconnectTimer()
     clearWatchdogTimer()
     if (!closedByPageHide) {

@@ -3,7 +3,8 @@ import type {
   FleetDataSource,
   ReadingListener,
 } from './FleetDataSource'
-import { ApiClientError, fetchBuses } from './restClient'
+import { fetchBuses, fetchLatestPositions } from './restClient'
+import type { LatestPositionsSnapshot } from '../types/telemetry'
 import { MobileWsClient } from './wsClient'
 
 export class LiveFleetDataSource implements FleetDataSource {
@@ -17,6 +18,10 @@ export class LiveFleetDataSource implements FleetDataSource {
   private busRegListeners = new Set<(r: Record<string, string>) => void>()
   private errorListeners = new Set<(err: Error) => void>()
   private started = false
+  private bootstrap: AbortController | null = null
+  private bootstrapTimer: ReturnType<typeof setTimeout> | null = null
+  private metadata: AbortController | null = null
+  private nextMetadataRefresh = 0
 
   constructor(baseUrl: string) {
     this.baseUrl = baseUrl
@@ -29,11 +34,9 @@ export class LiveFleetDataSource implements FleetDataSource {
         for (const l of this.feedWarningListeners) l(stale)
       },
       onSnapshot: (snap) => {
-        const offset = snap.serverTimeMs - Date.now()
-        for (const l of this.serverTimeListeners) l(offset)
-        for (const r of snap.positions) {
-          for (const l of this.readingListeners) l(r)
-        }
+        this.cancelBootstrap()
+        this.emitSnapshot(snap)
+        this.refreshMetadata()
       },
       onPosition: (reading) => {
         for (const l of this.readingListeners) l(reading)
@@ -41,9 +44,10 @@ export class LiveFleetDataSource implements FleetDataSource {
       onHeartbeat: (serverTimeMs) => {
         const offset = serverTimeMs - Date.now()
         for (const l of this.serverTimeListeners) l(offset)
+        this.refreshMetadata()
       },
-      onAuthError: () => {
-        for (const l of this.errorListeners) l(new ApiClientError('Unauthorized', 401))
+      onError: (error) => {
+        for (const l of this.errorListeners) l(error)
       },
     })
   }
@@ -51,13 +55,28 @@ export class LiveFleetDataSource implements FleetDataSource {
   start(): void {
     if (this.started) return
     this.started = true
-    void this.loadMetadata()
+    this.refreshMetadata()
+    this.bootstrapTimer = setTimeout(() => {
+      this.bootstrapTimer = null
+      const controller = new AbortController()
+      this.bootstrap = controller
+      void fetchLatestPositions(this.baseUrl, controller.signal).then((snapshot) => {
+        if (!controller.signal.aborted) this.emitSnapshot(snapshot)
+      }).catch((err: unknown) => {
+        if (!controller.signal.aborted && err instanceof Error) {
+          for (const listener of this.errorListeners) listener(err)
+        }
+      })
+    }, 350)
     this.wsClient.start()
   }
 
   stop(): void {
     if (!this.started) return
     this.started = false
+    this.cancelBootstrap()
+    this.metadata?.abort()
+    this.metadata = null
     this.wsClient.stop()
   }
 
@@ -67,9 +86,33 @@ export class LiveFleetDataSource implements FleetDataSource {
     }
   }
 
+  private cancelBootstrap(): void {
+    if (this.bootstrapTimer) clearTimeout(this.bootstrapTimer)
+    this.bootstrapTimer = null
+    this.bootstrap?.abort()
+    this.bootstrap = null
+  }
+
+  private emitSnapshot(snapshot: LatestPositionsSnapshot): void {
+    for (const listener of this.serverTimeListeners) listener(snapshot.serverTimeMs - Date.now())
+    for (const reading of snapshot.positions) {
+      for (const listener of this.readingListeners) listener(reading)
+    }
+  }
+
+  private refreshMetadata(): void {
+    if (!this.started || Date.now() < this.nextMetadataRefresh) return
+    this.nextMetadataRefresh = Date.now() + 30_000
+    void this.loadMetadata()
+  }
+
   private async loadMetadata(): Promise<void> {
+    this.metadata?.abort()
+    const controller = new AbortController()
+    this.metadata = controller
     try {
-      const list = await fetchBuses(this.baseUrl)
+      const list = await fetchBuses(this.baseUrl, controller.signal)
+      if (controller.signal.aborted) return
       const routes: Record<string, string> = {}
       const regs: Record<string, string> = {}
       for (const b of list) {
@@ -79,7 +122,7 @@ export class LiveFleetDataSource implements FleetDataSource {
       for (const l of this.busRoutesListeners) l(routes)
       for (const l of this.busRegListeners) l(regs)
     } catch (err) {
-      if (err instanceof Error) {
+      if (!controller.signal.aborted && err instanceof Error) {
         for (const l of this.errorListeners) l(err)
       }
     }

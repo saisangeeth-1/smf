@@ -225,7 +225,7 @@ def main() -> int:
                 print(f"[bridge] mqtt_pub_req topic={item.topic} seq={item.sequence} attempt={item.attempts + 1}")
                 info = client.publish(item.topic, item.encoded, qos=1)
                 info.wait_for_publish(timeout=5.0)
-                if info.rc == mqtt.MQTT_ERR_SUCCESS:
+                if info.rc == mqtt.MQTT_ERR_SUCCESS and info.is_published():
                     print(f"[bridge] mqtt_broker_puback qos=1 topic={item.topic} seq={item.sequence}")
                     retry_queue.popleft()
                     _send_serial_ack(ser, "BRIDGE_ACK", item.sequence)
@@ -275,7 +275,6 @@ def main() -> int:
 
                 if args.dry_run:
                     print(f"[bridge-dry-run] topic={topic} payload={encoded}")
-                    _send_serial_ack(ser, "BRIDGE_ACK", seq)
                 else:
                     if len(retry_queue) == retry_queue.maxlen:
                         dropped = retry_queue.popleft()

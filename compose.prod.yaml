@@ -56,6 +56,9 @@ services:
         rm -f /tmp/mosquitto_pwfile &&
         mosquitto_passwd -b -c /tmp/mosquitto_pwfile "$${MQTT_USER}" "$${MQTT_PASSWORD}" &&
         mosquitto_passwd -b /tmp/mosquitto_pwfile "$${MQTT_PUBLISHER_USER}" "$${MQTT_PUBLISHER_PASSWORD}" &&
+        (test ! -e /mosquitto/device-config/device-pwfile ||
+        cat /mosquitto/device-config/device-pwfile >> /tmp/mosquitto_pwfile) &&
+        awk -F: 'NF != 2 || !$$1 || !$$2 || seen[$$1]++ {exit 1}' /tmp/mosquitto_pwfile &&
         chown 1883:1883 /tmp/mosquitto_pwfile &&
         chmod 600 /tmp/mosquitto_pwfile &&
         exec /usr/sbin/mosquitto -c /mosquitto/config/mosquitto.conf
@@ -64,6 +67,7 @@ services:
     volumes:
       - ./mosquitto/config/mosquitto_prod.conf:/mosquitto/config/mosquitto.conf:ro
       - ./mosquitto/config/acl:/mosquitto/config/acl:ro
+      - ./mosquitto/config:/mosquitto/device-config:ro
       - ./mosquitto/certs:/mosquitto/certs:ro
       - mosquitto_prod_data:/mosquitto/data
     networks:

@@ -9,6 +9,7 @@ import {
 import { ApiClientError } from '../services/restClient'
 import { useFleetStore } from '../stores/fleetStore'
 
+let generation = 0
 let activeMock: MockFleetDataSource | null = null
 let activeLive: LiveFleetDataSource | null = null
 let unsubList: (() => void)[] = []
@@ -30,6 +31,7 @@ export function setMockPlaybackSpeed(speed: PlaybackSpeed): void {
 }
 
 export function stopFleetController(): void {
+  generation += 1
   for (const unsub of unsubList) unsub()
   unsubList = []
   activeMock?.stop()
@@ -46,6 +48,7 @@ export function stopFleetController(): void {
 
 export async function startFleetController(): Promise<void> {
   stopFleetController()
+  const startedGeneration = generation
   const store = useFleetStore.getState()
 
   if (store.dataSourceMode === 'mock') {
@@ -76,6 +79,7 @@ export async function startFleetController(): Promise<void> {
   } else {
     store.setConnectionStatus('connecting')
     const session = await checkAuthSession(store.apiBaseUrl).catch(() => null)
+    if (startedGeneration !== generation) return
     if (!session) {
       store.setAuthState('unauthenticated', null)
       store.setConnectionStatus('disconnected')
@@ -103,6 +107,7 @@ export async function startFleetController(): Promise<void> {
       }),
       live.onError((err) => {
         if (err instanceof ApiClientError && err.status === 401) {
+          useFleetStore.getState().resetFleet()
           useFleetStore.getState().setAuthState('unauthenticated', null)
           stopFleetController()
         }

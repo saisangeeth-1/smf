@@ -2,16 +2,7 @@
 
 Arduino UNO R3 firmware: u-blox NEO-6M (GY-GPS6MV2) GNSS + A7672S LTE (native `AT+CMQTT*`) or USB Serial MQTT bridge → `smf-main` Mosquitto + FastAPI backend, with 16×2 I²C LCD and one status LED.
 
-**Status:** compiles for Arduino UNO (ATmega328P) in all test/debug modes. While no SIM card is installed (`LTE_APN ""` and `DEBUG_MODE 1`), `TEST_MODE 0` runs the full GNSS → Telemetry → LCD/LED pipeline and streams `MQTT_PUB <topic> <json>` lines over USB Serial (`115200` baud) so a PC bridge can forward live readings to the backend. When a SIM card is inserted, configure `LTE_APN` and `MQTT_HOST`/`MQTT_USER`/`MQTT_PASSWORD`, set `CONFIG_PLACEHOLDERS_REPLACED 1`, and switch to `DEBUG_MODE 2` (or `0`) for direct A7672S `AT+CMQTT*` QoS 1 publishing.
-
-Measured on the AVR core (static memory, before stack):
-
-| Build | Flash | SRAM |
-|---|---|---|
-| `TEST_MODE 0`, `DEBUG_MODE 1` (USB Serial MQTT bridge, no SIM) | 18.1 KB (56%) | 1186 B (57%) |
-| `TEST_MODE 0`, `DEBUG_MODE 2`, `MQTT_TLS_ENABLED 1` (full LTE MQTT) | 25.6 KB (79%) | 1579 B (77%) |
-
----
+See the [physical LTE integration guide](../../docs/hardware/PHYSICAL-LTE-INTEGRATION.md) for current UNO build sizes, identity assignment, TLS configuration, flashing and backend verification.
 
 ## 1. Architecture & Backend Contract (`smf-main`)
 
@@ -24,11 +15,11 @@ GNSS ──UART(9600)──► SoftwareSerial D4/D5 ─► TinyGPSPlus ─► Gn
                        ┌── LTE_ENABLED == 0 (DEBUG_MODE 1) ───┴── LTE_ENABLED == 1 ──┐
                        ▼                                                              ▼
            USB Serial (115200)                                         A7672S (D0/D1, AT+CMQTT*)
-        MQTT_PUB <topic> <json>                                       MQTT QoS 1 (TCP 1883 / TLS 8883)
+        MQTT_PUB <topic> <json>                                       MQTT TLS QoS 1 (8883)
 ```
 
 - **Topic:** `sjit/fleet/BUS_001/telemetry` (`MQTT_TOPIC_PREFIX "/" BUS_ID "/telemetry"`, QoS `1`)
-- **Identity (`Config.h`):** `BUS_ID = "BUS_001"`, `DEVICE_ID = "DEV_001"` (matches `smf-main/backend/app/db/seed.py`)
+- **Example identity (`DeviceIdentity.h`):** `BUS_ID = "BUS_001"`, `DEVICE_ID = "DEV_001"` (override locally with the actual dedicated registration)
 - **Payload (`TelemetryInboundSchema`):**
   ```json
   {
@@ -46,16 +37,19 @@ GNSS ──UART(9600)──► SoftwareSerial D4/D5 ─► TinyGPSPlus ─► Gn
     "hdop": 1.10
   }
   ```
-- **Telemetry rules:** Every 5 s capture the latest valid fix; no fix → nothing queued (never fabricates coordinates); out-of-range lat/lon, `(0,0)`, or implausible date is rejected; duplicate GNSS epochs are skipped; monotonic `sequence` increments per reading; on LTE failure the latest unsent reading is retained with exponential back-off (5 → 10 → 20 → 40 → 60 s).
+- Sample every five seconds. Send only after obtaining a valid fix. During GPS loss, send the last valid coordinates and original fix time with zero speed and `gps_valid:false`. Sequence reservations live in EEPROM. The transport keeps a single publish in flight and the coordinator retains the newest pending sample.
 
 ## 2. Files
 
 | File | Responsibility |
 |---|---|
 | `SmartFleet_Embedded.ino` | Setup, main loop, telemetry scheduling, USB Serial `MQTT_PUB` / LTE dispatch, LED/LCD logic |
-| `Config.h` | Pins, `BUS_ID`/`DEVICE_ID`, MQTT broker settings, blank `LTE_APN`, timings, test/debug mode |
+| `Config.h` | Build modes, pins, timing and local config loading |
 | `GNSS.h/.cpp` | SoftwareSerial RX, baud detection, NMEA parsing (position, speed, course/heading, sats, HDOP) |
-| `LTE.h/.cpp` | Non-blocking A7672S AT command engine + SIMCom `AT+CMQTT*` QoS 1 state machine |
+| `DeviceIdentity.h` / `Secrets.example.h` | Identity defaults and settings template |
+| `LteModem.h/.cpp` | A7672S AT engine, network and TLS setup, monitoring |
+| `MqttTransport.h/.cpp` | SIMCom QoS 1 publisher or USB bridge acknowledgement |
+| `SequenceManager.h/.cpp` / `ConnState.h/.cpp` | EEPROM reservations, watchdog and backoff |
 | `Telemetry.h/.cpp` | MQTT schema v1 JSON generation, field validation, range clamping, self-test (`TEST_MODE 4`) |
 | `LCD_Status.h/.cpp` | 16×2 I²C LCD init & change-only row updates |
 | `LED_Status.h/.cpp` | Non-blocking LED patterns |
@@ -83,15 +77,6 @@ Put files inside a folder named `SmartFleet_Embedded`.
 | A4 / A5 | LCD SDA / SCL | I²C 0x27 (or 0x3F) |
 | GND | Common GND | |
 
-## 5. Switching from USB Bridge (No SIM) to LTE (With SIM)
+## 5. Choose a transport
 
-Currently `Config.h` leaves `LTE_APN ""` blank and `DEBUG_MODE 1` (`LTE_ENABLED 0`) because no SIM is inserted.
-When you insert a SIM card:
-1. Set `LTE_APN` in `Config.h` to your carrier APN (e.g. `"airtelgprs.com"` or `"jionet"`).
-2. Set `MQTT_HOST`, `MQTT_PORT`, `MQTT_TLS_ENABLED`, `MQTT_USER`, `MQTT_PASSWORD` to your reachable broker.
-3. Set `CONFIG_PLACEHOLDERS_REPLACED` to `1`.
-4. Set `DEBUG_MODE` to `2` (D6 debug adapter) or `0` (silent), upload with A7672S disconnected from D0/D1, then reconnect A7672S to D0/D1.
-
-## 6. Unverified A7672S AT+CMQTT Commands
-
-Basic 3GPP commands (`AT`, `ATE0`, `AT+CPIN?`, `AT+CSQ`, `AT+CEREG?/CGREG?/CREG?`, `AT+CGATT`, `AT+CGDCONT`) are standard. SIMCom A76xx MQTT/TLS commands (`AT+CSSLCFG`, `AT+CMQTTSTART`, `AT+CMQTTACCQ`, `AT+CMQTTSSLCFG`, `AT+CMQTTCONNECT`, `AT+CMQTTTOPIC`, `AT+CMQTTPAYLOAD`, `AT+CMQTTPUB`) must be verified on your physical A7672S module in `TEST_MODE 3` / `TEST_MODE 0` once a SIM is fitted.
+Normal LTE uses `TEST_MODE=0` and `DEBUG_MODE=0`. Use `DEBUG_MODE=2` for an external TX-only debug adapter on D6, and `TEST_MODE=3` for bring-up diagnostics. Copy `Secrets.example.h` to the ignored `Secrets.local.h` and follow the runbook to provision the CA and a per-bus credential. For a USB-only session, compile `TEST_MODE=0 DEBUG_MODE=1` and disconnect the A7672S UART. Close the serial monitor before running the Python bridge. A displayed acknowledgement confirms broker progress. Read PostgreSQL separately to confirm ingestion.
